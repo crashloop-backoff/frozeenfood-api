@@ -371,8 +371,7 @@ public class DeliveryRoutePlanner {
             if (d.getStatusDelivery() == null || !STATUS_BOLEH.contains(d.getStatusDelivery())) {
                 statusTidakValid.add(id + " (" + d.getStatusDelivery() + ")");
             }
-            if (d.getLatitudeTujuan() == null || d.getLongitudeTujuan() == null
-                    || !Double.isFinite(d.getLatitudeTujuan()) || !Double.isFinite(d.getLongitudeTujuan())) {
+            if (!SmartDeliveryService.isValidCoordinate(d.getLatitudeTujuan(), d.getLongitudeTujuan())) {
                 tanpaKoordinat.add(id);
             }
         }

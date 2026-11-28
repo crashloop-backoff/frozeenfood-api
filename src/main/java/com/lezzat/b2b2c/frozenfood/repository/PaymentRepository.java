@@ -1,7 +1,9 @@
 package com.lezzat.b2b2c.frozenfood.repository;
 
 import com.lezzat.b2b2c.frozenfood.entity.Payment;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,6 +16,18 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findByOrder_IdOrder(UUID idOrder);
     Optional<Payment> findByGatewayRef(String gatewayRef);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Payment p WHERE p.gatewayRef = :gatewayRef")
+    Optional<Payment> findByGatewayRefForUpdate(@Param("gatewayRef") String gatewayRef);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Payment p WHERE p.idPayment = :idPayment")
+    Optional<Payment> findByIdForUpdate(@Param("idPayment") UUID idPayment);
+
+    @Query("SELECT p FROM Payment p JOIN FETCH p.order o " +
+            "WHERE p.status = 'PENDING' AND p.expiredAt IS NOT NULL AND p.expiredAt < :now")
+    List<Payment> findExpiredPendingPayments(@Param("now") LocalDateTime now);
+
     // Dipakai ReportService untuk hitung omzet: pembayaran LUNAS dalam rentang waktu tertentu.
     List<Payment> findByStatusAndPaidAtBetween(String status, LocalDateTime awal, LocalDateTime akhir);
 
@@ -24,6 +38,7 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             "LEFT JOIN FETCH oi.productBatch pb " +
             "LEFT JOIN FETCH pb.product pr " +
             "WHERE p.status = :status " +
+            "AND UPPER(o.status) <> 'DIBATALKAN' " +
             "AND p.paidAt BETWEEN :awal AND :akhir")
     List<Payment> findLunasWithFullItemsBetween(
             @Param("status") String status,
@@ -37,6 +52,7 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             "LEFT JOIN FETCH oi.productBatch pb " +
             "LEFT JOIN FETCH pb.product pr " +
             "WHERE p.status = :status " +
+            "AND UPPER(o.status) <> 'DIBATALKAN' " +
             "AND p.paidAt >= :awal " +
             "AND p.paidAt < :akhirEksklusif")
     List<Payment> findLunasWithOrderItemsInRange(

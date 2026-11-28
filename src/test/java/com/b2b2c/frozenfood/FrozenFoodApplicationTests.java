@@ -70,7 +70,8 @@ class FrozenFoodApplicationTests {
 
         ExpiryAlertRepository alertRepo = mock(ExpiryAlertRepository.class);
         when(batchRepo.findBatchesExpiringBefore(any())).thenReturn(List.of(clearanceBatch));
-        when(alertRepo.findFirstByProductBatchAndIsResolvedFalseOrderByCreatedAtDesc(clearanceBatch)).thenReturn(Optional.empty());
+        when(alertRepo.existsByProductBatchAndAlertLevel(clearanceBatch, ExpiryAlertScheduler.LEVEL_CLEARANCE))
+                .thenReturn(false);
 
         new ExpiryAlertScheduler(batchRepo, alertRepo).scanAndGenerateExpiryAlerts();
         assertEquals(new BigDecimal("50.00"), clearanceBatch.getDiskon());
@@ -79,9 +80,15 @@ class FrozenFoodApplicationTests {
         OrderRepository orderRepo = mock(OrderRepository.class);
         Order order = Order.builder().idOrder(UUID.randomUUID()).status("MENUNGGU_PEMBAYARAN").build();
         Payment payment = Payment.builder().idPayment(UUID.randomUUID()).order(order).gatewayRef("MOCK-1").status("PENDING").build();
-        when(paymentRepo.findByGatewayRef("MOCK-1")).thenReturn(Optional.of(payment));
+        when(paymentRepo.findByGatewayRefForUpdate("MOCK-1")).thenReturn(Optional.of(payment));
+        when(orderRepo.findByIdForUpdate(order.getIdOrder())).thenReturn(Optional.of(order));
 
-        new PaymentService(paymentRepo, orderRepo, new com.lezzat.b2b2c.frozenfood.security.AccessControlHelper())
+        new PaymentService(
+                paymentRepo,
+                orderRepo,
+                new com.lezzat.b2b2c.frozenfood.service.core.FefoInventoryService(batchRepo),
+                new com.lezzat.b2b2c.frozenfood.security.AccessControlHelper(),
+                java.time.Clock.system(java.time.ZoneId.of("Asia/Jakarta")))
                 .handleCallback(new PaymentCallbackRequest("MOCK-1", "LUNAS", BigDecimal.ZERO));
         assertEquals("DIBAYAR", order.getStatus());
     }

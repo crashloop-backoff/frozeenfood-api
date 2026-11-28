@@ -21,7 +21,9 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, UUID> {
             "JOIN FETCH oi.productBatch pb " +
             "JOIN FETCH pb.product p " +
             "WHERE o.createdAt BETWEEN :awal AND :akhir " +
-            "AND o.status <> 'DIBATALKAN'")
+            "AND UPPER(o.status) <> 'DIBATALKAN'")
     List<OrderItem> findForLaporanPenjualan(@Param("awal") LocalDateTime awal,
                                              @Param("akhir") LocalDateTime akhir);
+
+    boolean existsByProductBatch_IdProdBatch(String idProdBatch);
 }

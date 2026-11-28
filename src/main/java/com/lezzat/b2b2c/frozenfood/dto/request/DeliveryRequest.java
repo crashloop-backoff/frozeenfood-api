@@ -1,5 +1,7 @@
 package com.lezzat.b2b2c.frozenfood.dto.request;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -15,8 +17,14 @@ import java.util.UUID;
 public record DeliveryRequest(
         @NotNull UUID idOrder,
         @NotBlank String alamatTujuan,
-        @NotNull Double latitudeTujuan,
-        @NotNull Double longitudeTujuan,
+        @NotNull
+        @DecimalMin(value = "-90.0", message = "Latitude tujuan harus berada pada rentang -90 hingga 90 derajat")
+        @DecimalMax(value = "90.0", message = "Latitude tujuan harus berada pada rentang -90 hingga 90 derajat")
+        Double latitudeTujuan,
+        @NotNull
+        @DecimalMin(value = "-180.0", message = "Longitude tujuan harus berada pada rentang -180 hingga 180 derajat")
+        @DecimalMax(value = "180.0", message = "Longitude tujuan harus berada pada rentang -180 hingga 180 derajat")
+        Double longitudeTujuan,
         String metodeDeliv,
         OffsetDateTime slotMulai,
         OffsetDateTime slotSelesai

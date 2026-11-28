@@ -632,8 +632,10 @@ public class TripLifecycleService {
             return;
         }
         Order order = stop.getOrder();
-        if ("DIBAYAR".equalsIgnoreCase(order.getStatus()) || "LUNAS".equalsIgnoreCase(order.getStatus())) {
-            order.setStatus("DIPROSES");
+        if ("DIBAYAR".equalsIgnoreCase(order.getStatus())
+                || "LUNAS".equalsIgnoreCase(order.getStatus())
+                || "DIPROSES".equalsIgnoreCase(order.getStatus())) {
+            order.setStatus("DIKIRIM");
             orderRepository.save(order);
         }
     }

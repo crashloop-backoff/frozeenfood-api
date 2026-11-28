@@ -129,7 +129,6 @@ class ReportLabaKotorTest {
         CustomerRepository customerRepo = mock(CustomerRepository.class);
         ProductRepository productRepo = mock(ProductRepository.class);
         ProductBatchRepository batchRepo = mock(ProductBatchRepository.class);
-        FefoInventoryService fefoService = mock(FefoInventoryService.class);
         TieringPriceRepository tieringRepo = mock(TieringPriceRepository.class);
         TieringPriceService tieringService = new TieringPriceService(tieringRepo, batchRepo);
 
@@ -150,6 +149,7 @@ class ReportLabaKotorTest {
         ProductBatch batch = ProductBatch.builder()
                 .idProdBatch("B-SOS001-270501")
                 .product(produk)
+                .stokAwal(20)
                 .stokOnline(20)
                 .tanggalExp(LocalDate.now().plusDays(120))
                 .hargaModal(null) // ikut modal produk = 30.000
@@ -157,9 +157,9 @@ class ReportLabaKotorTest {
 
         when(customerRepo.findByEmail("budi@gmail.com")).thenReturn(Optional.of(customer));
         when(productRepo.findById("SOS-001")).thenReturn(Optional.of(produk));
-        when(batchRepo.findByProduct_IdProdukAndStokOnlineGreaterThanOrderByTanggalExpAsc("SOS-001", 0))
+        when(batchRepo.findAvailableFefoForUpdate(org.mockito.ArgumentMatchers.eq("SOS-001"), any(LocalDate.class)))
                 .thenReturn(List.of(batch));
-        when(tieringRepo.findDynamicB2BPrice("SOS-001", 3)).thenReturn(Optional.empty());
+        when(tieringRepo.findDynamicB2BPrice("SOS-001", 3)).thenReturn(List.of());
         when(tieringRepo.findByProduct_IdProdukOrderByMinQtyAsc("SOS-001")).thenReturn(List.of());
 
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
@@ -170,7 +170,7 @@ class ReportLabaKotorTest {
         });
 
         OrderB2CService orderB2CService = new OrderB2CService(
-                orderRepo, customerRepo, productRepo, batchRepo, fefoService, tieringService,
+                orderRepo, customerRepo, productRepo, tieringService,
                 new com.lezzat.b2b2c.frozenfood.security.AccessControlHelper());
 
         org.springframework.security.core.Authentication auth =

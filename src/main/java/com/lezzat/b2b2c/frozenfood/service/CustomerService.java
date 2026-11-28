@@ -5,6 +5,7 @@ import com.lezzat.b2b2c.frozenfood.dto.response.CustomerResponse;
 import com.lezzat.b2b2c.frozenfood.entity.Customer;
 import com.lezzat.b2b2c.frozenfood.repository.CustomerRepository;
 import com.lezzat.b2b2c.frozenfood.security.JwtTokenProvider;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -40,7 +41,7 @@ public class CustomerService {
         if (role != null && !role.isBlank()) {
             customers = customerRepository.findByTipeAkunIgnoreCaseOrderByCreatedAtDesc(role);
         } else {
-            customers = customerRepository.findAll();
+            customers = customerRepository.findAllByDeletedAtIsNull();
         }
 
         return customers.stream()
@@ -75,7 +76,7 @@ public class CustomerService {
         }
         if (request.getEmail() != null && !request.getEmail().isBlank()) {
             if (customerRepository.existsByEmailAndIdUserNot(request.getEmail(), customer.getIdUser())) {
-                throw new RuntimeException("Email sudah digunakan oleh akun lain.");
+                throw new IllegalArgumentException("Email sudah digunakan oleh akun lain.");
             }
             customer.setEmail(request.getEmail());
         }
@@ -105,12 +106,12 @@ public class CustomerService {
     @Transactional
     public CustomerResponse uploadMyPhoto(String email, MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new RuntimeException("File foto tidak boleh kosong.");
+            throw new IllegalArgumentException("File foto tidak boleh kosong.");
         }
 
         String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            throw new RuntimeException("File harus berupa gambar (JPG, PNG, atau WEBP).");
+        if (contentType == null || !contentType.startsWith("image/") || contentType.contains("svg")) {
+            throw new IllegalArgumentException("File harus berupa gambar raster (JPG, PNG, atau WEBP).");
         }
 
         Customer customer = findEntityByEmail(email);
@@ -155,13 +156,13 @@ public class CustomerService {
     }
 
     private Customer findEntityById(UUID id) {
-        return customerRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Pelanggan dengan ID " + id + " tidak ditemukan."));
+        return customerRepository.findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new EntityNotFoundException("Pelanggan dengan ID " + id + " tidak ditemukan."));
     }
 
     private Customer findEntityByEmail(String email) {
         return customerRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Akun dengan email " + email + " tidak ditemukan."));
+                .orElseThrow(() -> new EntityNotFoundException("Akun dengan email " + email + " tidak ditemukan."));
     }
 
     private CustomerResponse mapToResponse(Customer customer) {

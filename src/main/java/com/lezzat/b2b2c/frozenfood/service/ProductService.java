@@ -8,7 +8,8 @@ import com.lezzat.b2b2c.frozenfood.entity.ProductBatch;
 import com.lezzat.b2b2c.frozenfood.entity.TieringPrice;
 import com.lezzat.b2b2c.frozenfood.repository.ProductRepository;
 import com.lezzat.b2b2c.frozenfood.repository.TieringPriceRepository;
-import lombok.RequiredArgsConstructor;
+import jakarta.persistence.EntityNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,12 +18,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -30,14 +32,34 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class ProductService {
 
     private static final String UPLOAD_DIR = "uploads/products/";
+    private static final ZoneId JAKARTA_ZONE = ZoneId.of("Asia/Jakarta");
 
     private final ProductRepository productRepository;
     private final TieringPriceRepository tieringPriceRepository;
     private final TieringPriceService tieringPriceService;
+    private final Clock clock;
+
+    @Autowired
+    public ProductService(
+            ProductRepository productRepository,
+            TieringPriceRepository tieringPriceRepository,
+            TieringPriceService tieringPriceService,
+            Clock clock) {
+        this.productRepository = productRepository;
+        this.tieringPriceRepository = tieringPriceRepository;
+        this.tieringPriceService = tieringPriceService;
+        this.clock = clock != null ? clock : Clock.system(JAKARTA_ZONE);
+    }
+
+    public ProductService(
+            ProductRepository productRepository,
+            TieringPriceRepository tieringPriceRepository,
+            TieringPriceService tieringPriceService) {
+        this(productRepository, tieringPriceRepository, tieringPriceService, Clock.system(JAKARTA_ZONE));
+    }
 
     @Transactional
     public ProductCatalogResponse createProduct(ProductRequest request) {
@@ -122,7 +144,7 @@ public class ProductService {
 
     private Product applyProductUpdate(String id, ProductRequest request) {
         Product product = productRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Produk tidak ditemukan dengan ID: " + id));
+                .orElseThrow(() -> new EntityNotFoundException("Produk tidak ditemukan dengan ID: " + id));
 
         BigDecimal hargaEceran = request.getHargaEceran() != null ? request.getHargaEceran() : BigDecimal.ZERO;
         BigDecimal hargaBeli = request.getHargaBeli() != null ? request.getHargaBeli() : BigDecimal.ZERO;
@@ -155,7 +177,7 @@ public class ProductService {
     @Transactional(readOnly = true)
     public AdminProductResponse getProductByIdAdmin(String id) {
         Product product = productRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Produk tidak ditemukan dengan ID: " + id));
+                .orElseThrow(() -> new EntityNotFoundException("Produk tidak ditemukan dengan ID: " + id));
         return mapToAdminResponse(product);
     }
 
@@ -176,22 +198,50 @@ public class ProductService {
     @Transactional(readOnly = true)
     public ProductCatalogResponse getProductById(String id) {
         Product product = productRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Produk tidak ditemukan dengan ID: " + id));
+                .orElseThrow(() -> new EntityNotFoundException("Produk tidak ditemukan dengan ID: " + id));
         return mapToResponse(product);
     }
 
     @Transactional
     public void deleteProduct(String id) {
         if (!productRepository.existsById(id)) {
-            throw new RuntimeException("Produk tidak ditemukan dengan ID: " + id);
+            throw new EntityNotFoundException("Produk tidak ditemukan dengan ID: " + id);
         }
         productRepository.deleteById(id);
     }
 
     @Transactional
     public ProductCatalogResponse addTieringPrice(String idProduk, Integer minQty, Integer maxQty, BigDecimal hargaPerUnit) {
+        if (minQty == null || minQty <= 0) {
+            throw new IllegalArgumentException("Minimal kuantitas tiering harus lebih dari 0.");
+        }
+        if (maxQty != null && maxQty < minQty) {
+            throw new IllegalArgumentException("Maksimal kuantitas tiering tidak boleh lebih kecil dari minimal kuantitas.");
+        }
+        if (hargaPerUnit == null || hargaPerUnit.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Harga per unit tiering tidak boleh negatif.");
+        }
+
         Product product = productRepository.findById(idProduk)
-                .orElseThrow(() -> new RuntimeException("Produk tidak ditemukan dengan ID: " + idProduk));
+                .orElseThrow(() -> new EntityNotFoundException("Produk tidak ditemukan dengan ID: " + idProduk));
+
+        int newMin = minQty;
+        int newMax = maxQty != null ? maxQty : Integer.MAX_VALUE;
+        List<TieringPrice> existingTiers = tieringPriceRepository.findByProduct_IdProdukOrderByMinQtyAsc(idProduk);
+        for (TieringPrice existing : existingTiers) {
+            if (existing.getMinQty() == null) {
+                continue;
+            }
+            int exMin = existing.getMinQty();
+            int exMax = existing.getMaxQty() != null ? existing.getMaxQty() : Integer.MAX_VALUE;
+            if (newMin <= exMax && newMax >= exMin) {
+                String newRange = minQty + "-" + (maxQty != null ? maxQty : "∞");
+                String exRange = exMin + "-" + (existing.getMaxQty() != null ? existing.getMaxQty() : "∞");
+                throw new IllegalArgumentException(
+                        "Rentang tiering (" + newRange + ") tumpang tindih dengan aturan yang sudah ada (" + exRange + ").");
+            }
+        }
+
         TieringPrice tiering = TieringPrice.builder()
                 .product(product)
                 .minQty(minQty)
@@ -205,7 +255,7 @@ public class ProductService {
     @Transactional
     public void deleteTieringPrice(UUID idTiering) {
         if (!tieringPriceRepository.existsById(idTiering)) {
-            throw new RuntimeException("TieringPrice tidak ditemukan dengan ID: " + idTiering);
+            throw new EntityNotFoundException("TieringPrice tidak ditemukan dengan ID: " + idTiering);
         }
         tieringPriceRepository.deleteById(idTiering);
     }
@@ -213,14 +263,14 @@ public class ProductService {
     @Transactional
     public ProductCatalogResponse uploadProductImage(String idProduk, MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new RuntimeException("File gambar tidak boleh kosong.");
+            throw new IllegalArgumentException("File gambar tidak boleh kosong.");
         }
         String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            throw new RuntimeException("File harus berupa gambar (JPG, PNG, atau WEBP).");
+        if (contentType == null || !contentType.startsWith("image/") || contentType.contains("svg")) {
+            throw new IllegalArgumentException("File harus berupa gambar raster (JPG, PNG, atau WEBP).");
         }
         Product product = productRepository.findById(idProduk)
-                .orElseThrow(() -> new RuntimeException("Produk tidak ditemukan dengan ID: " + idProduk));
+                .orElseThrow(() -> new EntityNotFoundException("Produk tidak ditemukan dengan ID: " + idProduk));
         try {
             Path uploadPath = Paths.get(UPLOAD_DIR);
             if (!Files.exists(uploadPath)) {
@@ -292,10 +342,14 @@ public class ProductService {
         String labelDeal = null;
         List<ProductCatalogResponse.BatchCatalogItem> batchCatalogItems = new java.util.ArrayList<>();
 
+        LocalDate today = LocalDate.now(clock);
         if (product.getProductBatches() != null) {
             List<ProductBatch> activeBatches = product.getProductBatches().stream()
+                    .filter(b -> b.getDeletedAt() == null)
                     .filter(b -> b.getStokOnline() != null && b.getStokOnline() > 0)
-                    .sorted(Comparator.comparing(ProductBatch::getTanggalExp))
+                    .filter(b -> b.getTanggalExp() != null && !b.getTanggalExp().isBefore(today))
+                    .sorted(Comparator.comparing(ProductBatch::getTanggalExp)
+                            .thenComparing(b -> b.getIdProdBatch() != null ? b.getIdProdBatch() : ""))
                     .toList();
 
             for (ProductBatch batch : activeBatches) {

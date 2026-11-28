@@ -398,7 +398,7 @@ class SecurityGelombang1Test {
 
         UUID adminId = UUID.randomUUID();
         Customer admin = Customer.builder().idUser(adminId).email("admin@lezzat.id").tipeAkun("ADMIN").isActive(true).build();
-        when(repo.findById(adminId)).thenReturn(Optional.of(admin));
+        when(repo.findByIdAndDeletedAtIsNull(adminId)).thenReturn(Optional.of(admin));
 
         CustomerService svc = new CustomerService(repo, encoder, realJwt);
         assertThrows(AccessDeniedException.class, () -> svc.deleteCustomerById(adminId));
@@ -425,26 +425,26 @@ class SecurityGelombang1Test {
         CustomerRepository customerRepo = mock(CustomerRepository.class);
         ProductRepository productRepo = mock(ProductRepository.class);
         ProductBatchRepository batchRepo = mock(ProductBatchRepository.class);
-        FefoInventoryService fefoService = mock(FefoInventoryService.class);
+        FefoInventoryService realFefo = new FefoInventoryService(batchRepo);
         TieringPriceRepository tieringRepo = mock(TieringPriceRepository.class);
         TieringPriceService tieringService = new TieringPriceService(tieringRepo, batchRepo);
         AccessControlHelper acl = new AccessControlHelper();
 
         OrderB2CService b2cService = new OrderB2CService(
-                orderRepo, customerRepo, productRepo, batchRepo, fefoService, tieringService, acl);
+                orderRepo, customerRepo, productRepo, tieringService, acl);
 
         UUID idB2c = UUID.randomUUID();
         UUID idKorbanB2b = UUID.randomUUID();
         Customer b2cCustomer = Customer.builder().idUser(idB2c).email("budi@gmail.com").tipeAkun("B2C").isActive(true).build();
         Product produkAktif = Product.builder().idProduk("NGT-001").namaProduk("Nugget").hargaEceran(new BigDecimal("40000")).isActive(true).build();
         Product produkNonaktif = Product.builder().idProduk("NGT-OFF").namaProduk("Nugget Lama").hargaEceran(new BigDecimal("40000")).isActive(false).build();
-        ProductBatch batch = ProductBatch.builder().idProdBatch("B-1").product(produkAktif).stokOnline(10).tanggalExp(LocalDate.now().plusDays(60)).build();
+        ProductBatch batch = ProductBatch.builder().idProdBatch("B-1").product(produkAktif).stokAwal(10).stokOnline(10).tanggalExp(LocalDate.now().plusDays(60)).build();
 
         when(customerRepo.findByEmail("budi@gmail.com")).thenReturn(Optional.of(b2cCustomer));
         when(productRepo.findById("NGT-001")).thenReturn(Optional.of(produkAktif));
         when(productRepo.findById("NGT-OFF")).thenReturn(Optional.of(produkNonaktif));
-        when(batchRepo.findByProduct_IdProdukAndStokOnlineGreaterThanOrderByTanggalExpAsc("NGT-001", 0)).thenReturn(List.of(batch));
-        when(tieringRepo.findDynamicB2BPrice("NGT-001", 1)).thenReturn(Optional.empty());
+        when(batchRepo.findAvailableFefoForUpdate(eq("NGT-001"), any(LocalDate.class))).thenReturn(List.of(batch));
+        when(tieringRepo.findDynamicB2BPrice("NGT-001", 1)).thenReturn(List.of());
         when(tieringRepo.findByProduct_IdProdukOrderByMinQtyAsc("NGT-001")).thenReturn(List.of());
         when(orderRepo.save(any(Order.class))).thenAnswer(inv -> {
             Order o = inv.getArgument(0);
@@ -471,7 +471,7 @@ class SecurityGelombang1Test {
         assertThrows(AccessDeniedException.class, () -> b2cService.createRetailOrder(
                 new OrderB2CRequest(null, List.of(new OrderItemRequest("NGT-001", 1)), null), authAdmin));
 
-        OrderService realOrderService = new OrderService(orderRepo, customerRepo, productRepo, tieringService, acl);
+        OrderService realOrderService = new OrderService(orderRepo, customerRepo, productRepo, tieringService, realFefo, acl);
         SecurityContextHolder.getContext().setAuthentication(authAdmin);
         OrderRequest b2bReq = new OrderRequest();
         OrderRequest.ItemRequest item = new OrderRequest.ItemRequest();
@@ -526,7 +526,8 @@ class SecurityGelombang1Test {
         when(orderRepo.findByIdWithItems(idOrder)).thenReturn(Optional.of(orderKorban));
         when(orderRepo.findById(idOrder)).thenReturn(Optional.of(orderKorban));
         OrderService realOrderService = new OrderService(
-                orderRepo, mock(CustomerRepository.class), mock(ProductRepository.class), mock(TieringPriceService.class), acl);
+                orderRepo, mock(CustomerRepository.class), mock(ProductRepository.class),
+                mock(TieringPriceService.class), mock(FefoInventoryService.class), acl);
         assertThrows(AccessDeniedException.class, () -> realOrderService.getOrderById(idOrder, authPenyerang));
         assertNotNull(realOrderService.getOrderById(idOrder, authKorban));
         assertNotNull(realOrderService.getOrderById(idOrder, authAdmin));
@@ -541,7 +542,9 @@ class SecurityGelombang1Test {
         // 3. PaymentService (initiatePayment, getById, getByOrderId)
         when(payRepo.findById(idPayment)).thenReturn(Optional.of(paymentKorban));
         when(payRepo.findByOrder_IdOrder(idOrder)).thenReturn(List.of(paymentKorban));
-        PaymentService realPaymentService = new PaymentService(payRepo, orderRepo, acl);
+        PaymentService realPaymentService = new PaymentService(
+                payRepo, orderRepo, mock(FefoInventoryService.class), acl,
+                java.time.Clock.system(java.time.ZoneId.of("Asia/Jakarta")));
         assertThrows(AccessDeniedException.class, () -> realPaymentService.initiatePayment(new PaymentRequest(idOrder, "QRIS"), authPenyerang));
         assertThrows(AccessDeniedException.class, () -> realPaymentService.getById(idPayment, authPenyerang));
         assertThrows(AccessDeniedException.class, () -> realPaymentService.getByOrderId(idOrder, authPenyerang));

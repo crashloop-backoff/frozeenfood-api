@@ -58,7 +58,7 @@ public class ReportService {
     @Transactional(readOnly = true)
     public ReportResponse getLaporanOmzet(LocalDate periodeMulai, LocalDate periodeAkhir) {
         LocalDateTime awal = periodeMulai.atStartOfDay();
-        LocalDateTime akhir = periodeAkhir.atTime(23, 59, 59);
+        LocalDateTime akhir = periodeAkhir.atTime(java.time.LocalTime.MAX);
 
         List<Payment> pembayaranLunas =
                 paymentRepository.findLunasWithFullItemsBetween(STATUS_LUNAS, awal, akhir);
@@ -89,6 +89,10 @@ public class ReportService {
         if (pembayaranInput != null) {
             for (Payment payment : pembayaranInput) {
                 if (payment == null || !STATUS_LUNAS.equalsIgnoreCase(payment.getStatus())) {
+                    continue;
+                }
+                if (payment.getOrder() != null
+                        && "DIBATALKAN".equalsIgnoreCase(payment.getOrder().getStatus())) {
                     continue;
                 }
 
@@ -164,7 +168,7 @@ public class ReportService {
     @Transactional(readOnly = true)
     public LaporanPenjualanResponse getLaporanPenjualan(LocalDate periodeMulai, LocalDate periodeAkhir) {
         LocalDateTime awal = periodeMulai.atStartOfDay();
-        LocalDateTime akhir = periodeAkhir.atTime(23, 59, 59);
+        LocalDateTime akhir = periodeAkhir.atTime(java.time.LocalTime.MAX);
 
         List<OrderItem> items = orderItemRepository.findForLaporanPenjualan(awal, akhir);
         List<Payment> pembayaranLunas =

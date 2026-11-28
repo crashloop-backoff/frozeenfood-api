@@ -88,8 +88,8 @@ class TripLifecycleServiceTest {
         assertEquals(JAM_10_00, trip.getBerangkatAktual());
         assertEquals(DeliveryStatusMachine.DALAM_PERJALANAN, s1.getStatusDelivery());
         assertEquals(DeliveryStatusMachine.DALAM_PERJALANAN, s2.getStatusDelivery());
-        assertEquals("DIPROSES", s1.getOrder().getStatus());
-        assertEquals("DIPROSES", s2.getOrder().getStatus());
+        assertEquals("DIKIRIM", s1.getOrder().getStatus());
+        assertEquals("DIKIRIM", s2.getOrder().getStatus());
 
         // Stop 1 = 10:00 + 5 menit = 10:05 WIB
         assertEquals(LocalDateTime.of(2026, 11, 26, 10, 5, 0), s1.getEstimasiTiba());

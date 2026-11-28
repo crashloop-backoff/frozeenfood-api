@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.SQLRestriction;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -14,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -27,8 +27,7 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@SQLDelete(sql = "UPDATE produk_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id_prod_batch = ?")
-@SQLRestriction("deleted_at IS NULL")
+@SQLDelete(sql = "UPDATE produk_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id_prod_batch = ? AND version = ?")
 public class ProductBatch {
     
     @Id
@@ -61,12 +60,22 @@ public class ProductBatch {
     @Column(name = "harga_modal", precision = 14, scale = 2)
     private BigDecimal hargaModal;
 
+    // Menandai apakah admin sudah mengatur hargaOverride/diskon manual agar scheduler tidak menimpanya
+    @Builder.Default
+    @Column(name = "manual_pricing", nullable = false)
+    private Boolean manualPricing = false;
+
+    @Version
+    @Builder.Default
+    @Column(name = "version", nullable = false)
+    private Long version = 0L;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @Column(name = "updated_at", insertable = false, updatable = false)
     private LocalDateTime updatedAt;
 
-    @Column(name = "deleted_at", insertable = false, updatable = false)
+    @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 }

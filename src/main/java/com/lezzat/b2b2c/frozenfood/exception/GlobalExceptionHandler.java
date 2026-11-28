@@ -15,17 +15,15 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 
-// CATATAN: ini cross-cutting concern, bukan milik satu modul tertentu di
-// pembagian tugas vertical-slicing. Dibuat di sini supaya endpoint modul
-// Delivery/Payment/Report bisa dites dengan respons error yang rapi
-// (400/404), bukan 500 generik. KOORDINASIKAN dengan Bony & Moreno sebelum
-// merge — kalau salah satu dari mereka sudah bikin handler serupa,
-// gabungkan jadi satu class supaya tidak bentrok/duplikat @RestControllerAdvice.
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -54,6 +52,15 @@ public class GlobalExceptionHandler {
                 ? ex.getMessage()
                 : "Permintaan tidak valid.";
         return buildResponse(HttpStatus.BAD_REQUEST, pesan);
+    }
+
+    // Konflik status bisnis (mis. transisi status final, batch dipakai order) -> 409.
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException ex) {
+        String pesan = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Permintaan tidak dapat diproses pada kondisi data saat ini.";
+        return buildResponse(HttpStatus.CONFLICT, pesan);
     }
 
     @ExceptionHandler(DeliveryRadiusExceededException.class)
@@ -145,6 +152,27 @@ public class GlobalExceptionHandler {
         body.put("status", HttpStatus.BAD_REQUEST.value());
         body.put("errors", errors);
         return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        if (status == null) {
+            status = HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        String pesan = (ex.getReason() != null && !ex.getReason().isBlank())
+                ? ex.getReason()
+                : status.getReasonPhrase();
+        return buildResponse(status, pesan);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
+        log.error("Terjadi kesalahan tak terduga pada server", ex);
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Terjadi kesalahan internal pada server. Silakan coba kembali beberapa saat lagi."
+        );
     }
 
     private ResponseEntity<Map<String, Object>> buildResponse(HttpStatus status, String message) {

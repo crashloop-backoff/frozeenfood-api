@@ -2114,8 +2114,7 @@ public final class DeliveryBatchPlanner {
 
     private static boolean koordinatValid(Kandidat k) {
         return k != null
-                && k.latitude() != null && k.longitude() != null
-                && Double.isFinite(k.latitude()) && Double.isFinite(k.longitude());
+                && SmartDeliveryService.isValidCoordinate(k.latitude(), k.longitude());
     }
 
     private static boolean lebihDekatKeTokoDaripadaKeTrip(

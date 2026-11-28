@@ -171,7 +171,14 @@ public class DeliveryService {
             if ("TERKIRIM".equals(target)) {
                 order.setStatus("SELESAI");
                 orderRepository.save(order);
-            } else if ("DISIAPKAN".equals(target) || "DALAM_PERJALANAN".equals(target)) {
+            } else if ("DALAM_PERJALANAN".equals(target)) {
+                if ("DIBAYAR".equalsIgnoreCase(order.getStatus())
+                        || "LUNAS".equalsIgnoreCase(order.getStatus())
+                        || "DIPROSES".equalsIgnoreCase(order.getStatus())) {
+                    order.setStatus("DIKIRIM");
+                    orderRepository.save(order);
+                }
+            } else if ("DISIAPKAN".equals(target)) {
                 if ("DIBAYAR".equalsIgnoreCase(order.getStatus()) || "LUNAS".equalsIgnoreCase(order.getStatus())) {
                     order.setStatus("DIPROSES");
                     orderRepository.save(order);

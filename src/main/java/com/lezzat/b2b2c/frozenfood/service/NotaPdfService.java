@@ -84,7 +84,9 @@ public class NotaPdfService {
         accessControlHelper.assertOrderOwnerOrAdmin(order, authentication);
 
         Payment payment = paymentRepository.findByOrder_IdOrder(idOrder).stream()
-                .max((a, b) -> a.getCreatedAt().compareTo(b.getCreatedAt()))
+                .max(java.util.Comparator.comparing(
+                        Payment::getCreatedAt,
+                        java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
                 .orElse(null);
         Delivery delivery = deliveryRepository.findByOrder_IdOrder(idOrder).orElse(null);
 
