@@ -4,8 +4,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -17,8 +20,11 @@ import com.lezzat.b2b2c.frozenfood.dto.response.OrderResponse;
 import com.lezzat.b2b2c.frozenfood.entity.Customer;
 import com.lezzat.b2b2c.frozenfood.entity.Order;
 import com.lezzat.b2b2c.frozenfood.entity.OrderItem;
+import com.lezzat.b2b2c.frozenfood.entity.Product;
 import com.lezzat.b2b2c.frozenfood.repository.CustomerRepository;
 import com.lezzat.b2b2c.frozenfood.repository.OrderRepository;
+import com.lezzat.b2b2c.frozenfood.repository.ProductRepository;
+import com.lezzat.b2b2c.frozenfood.security.AccessControlHelper;
 
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -29,20 +35,39 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final CustomerRepository customerRepository;
+    private final ProductRepository productRepository;
     private final TieringPriceService tieringPriceService;
+    private final AccessControlHelper accessControlHelper;
 
     @Transactional
     public OrderResponse createOrder(OrderRequest request) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        String email = authentication.getName();
-        String role = authentication.getAuthorities().iterator().next().getAuthority().replace("ROLE_", "");
+        if (authentication == null || !authentication.isAuthenticated() || authentication.getName() == null) {
+            throw new AccessDeniedException("Anda harus masuk terlebih dahulu untuk membuat pesanan.");
+        }
 
+        if (accessControlHelper.isAdmin(authentication)) {
+            throw new AccessDeniedException("Akun ADMIN tidak dapat melakukan checkout pesanan. Gunakan akun pelanggan B2C atau B2B.");
+        }
+
+        String email = authentication.getName();
         Customer customer = customerRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Kriminal: Token valid tapi user tidak ada di Database!"));
+                .orElseThrow(() -> new EntityNotFoundException("Customer dengan email " + email + " tidak ditemukan"));
+
+        if (!Boolean.TRUE.equals(customer.getIsActive())) {
+            throw new AccessDeniedException("Akun Anda sedang nonaktif dan tidak dapat membuat pesanan.");
+        }
+
+        String tipeOrder = customer.getTipeAkun() != null
+                ? customer.getTipeAkun().trim().toUpperCase(Locale.ROOT)
+                : "";
+        if (!Set.of("B2C", "B2B").contains(tipeOrder)) {
+            throw new AccessDeniedException("Akun bertipe " + customer.getTipeAkun() + " tidak diizinkan melakukan checkout pesanan.");
+        }
 
         Order order = Order.builder()
                 .customer(customer)
-                .tipeOrder(role)
+                .tipeOrder(tipeOrder)
                 .status("MENUNGGU_PEMBAYARAN")
                 .ongkir(BigDecimal.ZERO)
                 .items(new ArrayList<>())
@@ -52,6 +77,12 @@ public class OrderService {
         BigDecimal grandTotal = BigDecimal.ZERO;
 
         for (OrderRequest.ItemRequest itemReq : request.getItems()) {
+            Product product = productRepository.findById(itemReq.getIdProduk())
+                    .orElseThrow(() -> new EntityNotFoundException("Produk dengan ID " + itemReq.getIdProduk() + " tidak ditemukan"));
+            if (!Boolean.TRUE.equals(product.getIsActive())) {
+                throw new IllegalArgumentException("Produk '" + product.getNamaProduk() + "' sedang tidak aktif dan tidak dapat dipesan.");
+            }
+
             TieringPriceService.B2BCheckoutResult checkoutResult = tieringPriceService.executeFefoBlendedPricing(
                     customer,
                     itemReq.getIdProduk(),
@@ -67,6 +98,7 @@ public class OrderService {
                         .productBatch(deduction.batch())
                         .quantity(deduction.quantityDeducted())
                         .hargaSatuanSnapshot(hargaSatuanBatch)
+                        .hargaModalSatuan(OrderItem.resolveHargaModalSatuan(deduction.batch()))
                         .subtotalItem(subtotalItem)
                         .build();
 
@@ -95,9 +127,10 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public OrderResponse getOrderById(UUID idOrder) {
+    public OrderResponse getOrderById(UUID idOrder, Authentication authentication) {
         Order order = orderRepository.findByIdWithItems(idOrder)
                 .orElseThrow(() -> new EntityNotFoundException("Order dengan ID " + idOrder + " tidak ditemukan"));
+        accessControlHelper.assertOrderOwnerOrAdmin(order, authentication);
         return toResponse(order);
     }
 

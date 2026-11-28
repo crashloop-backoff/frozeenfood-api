@@ -14,9 +14,13 @@ import com.lezzat.b2b2c.frozenfood.repository.CustomerRepository;
 import com.lezzat.b2b2c.frozenfood.repository.OrderRepository;
 import com.lezzat.b2b2c.frozenfood.repository.ProductBatchRepository;
 import com.lezzat.b2b2c.frozenfood.repository.ProductRepository;
+import com.lezzat.b2b2c.frozenfood.security.AccessControlHelper;
 import com.lezzat.b2b2c.frozenfood.service.core.FefoInventoryService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +28,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * UC-09: Buat Pesanan Satuan (checkout B2C/eceran).
@@ -67,12 +73,37 @@ public class OrderB2CService {
         private final ProductBatchRepository productBatchRepository;
         private final FefoInventoryService fefoInventoryService;
         private final TieringPriceService tieringPriceService;
+        private final AccessControlHelper accessControlHelper;
 
         @Transactional
-        public OrderResponse createRetailOrder(OrderB2CRequest request) {
-                Customer customer = customerRepository.findById(request.idUser())
+        public OrderResponse createRetailOrder(OrderB2CRequest request, Authentication authentication) {
+                Authentication effectiveAuth = authentication != null
+                                ? authentication
+                                : SecurityContextHolder.getContext().getAuthentication();
+                if (effectiveAuth == null || !effectiveAuth.isAuthenticated() || effectiveAuth.getName() == null) {
+                        throw new AccessDeniedException("Anda harus masuk terlebih dahulu untuk membuat pesanan.");
+                }
+                if (accessControlHelper.isAdmin(effectiveAuth)) {
+                        throw new AccessDeniedException(
+                                        "Akun ADMIN tidak dapat melakukan checkout pesanan. Gunakan akun pelanggan B2C atau B2B.");
+                }
+
+                String email = effectiveAuth.getName();
+                Customer customer = customerRepository.findByEmail(email)
                                 .orElseThrow(() -> new EntityNotFoundException(
-                                                "Customer dengan id " + request.idUser() + " tidak ditemukan"));
+                                                "Customer dengan email " + email + " tidak ditemukan"));
+
+                if (!Boolean.TRUE.equals(customer.getIsActive())) {
+                        throw new AccessDeniedException("Akun Anda sedang nonaktif dan tidak dapat membuat pesanan.");
+                }
+
+                String normalizedAkun = customer.getTipeAkun() != null
+                                ? customer.getTipeAkun().trim().toUpperCase(Locale.ROOT)
+                                : "";
+                if (!Set.of("B2C", "B2B").contains(normalizedAkun)) {
+                        throw new AccessDeniedException(
+                                        "Akun bertipe " + customer.getTipeAkun() + " tidak diizinkan melakukan checkout pesanan.");
+                }
 
                 List<OrderItem> orderItems = new ArrayList<>();
                 BigDecimal totalTagihan = BigDecimal.ZERO;
@@ -116,6 +147,11 @@ public class OrderB2CService {
                                 .orElseThrow(() -> new EntityNotFoundException(
                                                 "Produk dengan id " + itemRequest.idProduk() + " tidak ditemukan"));
 
+                if (!Boolean.TRUE.equals(product.getIsActive())) {
+                        throw new IllegalArgumentException(
+                                        "Produk '" + product.getNamaProduk() + "' sedang tidak aktif dan tidak dapat dipesan.");
+                }
+
                 List<ProductBatch> availableBatches = productBatchRepository
                                 .findByProduct_IdProdukAndStokOnlineGreaterThanOrderByTanggalExpAsc(
                                                 itemRequest.idProduk(), 0);
@@ -147,11 +183,16 @@ public class OrderB2CService {
                         BigDecimal subtotal = hargaEfektif.multiply(BigDecimal.valueOf(diambilDariBatchIni))
                                         .setScale(2, RoundingMode.HALF_UP);
 
+                        BigDecimal hargaModalSatuan = batch.getHargaModal() != null
+                                        ? batch.getHargaModal()
+                                        : product.getHargaModal();
+
                         breakdown.add(OrderItem.builder()
                                         .order(order)
                                         .productBatch(batch)
                                         .quantity(diambilDariBatchIni)
                                         .hargaSatuanSnapshot(hargaEfektif)
+                                        .hargaModalSatuan(hargaModalSatuan)
                                         .subtotalItem(subtotal)
                                         .build());
 

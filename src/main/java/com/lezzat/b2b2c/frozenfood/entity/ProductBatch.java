@@ -57,6 +57,10 @@ public class ProductBatch {
     @Column(name = "diskon", precision = 5, scale = 2)
     private BigDecimal diskon;
 
+    // Override harga modal khusus batch ini (NULL = ikut harga_modal produk)
+    @Column(name = "harga_modal", precision = 14, scale = 2)
+    private BigDecimal hargaModal;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
 

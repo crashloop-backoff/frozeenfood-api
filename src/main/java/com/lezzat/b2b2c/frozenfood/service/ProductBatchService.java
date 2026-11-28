@@ -62,6 +62,10 @@ public class ProductBatchService {
         }
         batch.setHargaOverride(req.hargaOverride());
         batch.setDiskon(req.diskon());
+        if (req.hargaModal() != null && req.hargaModal().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Harga modal batch tidak boleh negatif");
+        }
+        batch.setHargaModal(req.hargaModal());
 
         ProductBatch saved = productBatchRepository.save(batch);
         expiryAlertScheduler.scanAndGenerateExpiryAlerts();
@@ -101,6 +105,9 @@ public class ProductBatchService {
             if (request.diskon() != null) {
                 existingBatch.setDiskon(request.diskon());
             }
+            if (request.hargaModal() != null) {
+                existingBatch.setHargaModal(request.hargaModal());
+            }
             savedBatch = productBatchRepository.save(existingBatch);
         } else {
             // Jika belum ada, buat batch baru dengan customBatchId
@@ -112,6 +119,7 @@ public class ProductBatchService {
                     .tanggalExp(request.tanggalExp())
                     .hargaOverride(request.hargaOverride())
                     .diskon(request.diskon())
+                    .hargaModal(request.hargaModal())
                     .build();
 
             savedBatch = productBatchRepository.save(batch);
@@ -170,7 +178,8 @@ public class ProductBatchService {
                 batch.getStokOnline(),
                 batch.getTanggalExp(),
                 batch.getHargaOverride(),
-                batch.getDiskon()
+                batch.getDiskon(),
+                batch.getHargaModal()
         );
     }
 }

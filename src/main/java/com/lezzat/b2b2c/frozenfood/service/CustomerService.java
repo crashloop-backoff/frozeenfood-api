@@ -4,7 +4,9 @@ import com.lezzat.b2b2c.frozenfood.dto.request.CustomerUpdateRequest;
 import com.lezzat.b2b2c.frozenfood.dto.response.CustomerResponse;
 import com.lezzat.b2b2c.frozenfood.entity.Customer;
 import com.lezzat.b2b2c.frozenfood.repository.CustomerRepository;
+import com.lezzat.b2b2c.frozenfood.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -26,6 +29,7 @@ public class CustomerService {
 
     private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider jwtTokenProvider;
 
     private static final String UPLOAD_DIR = "uploads/profiles/";
 
@@ -86,7 +90,16 @@ public class CustomerService {
         }
 
         customer.setUpdatedAt(LocalDateTime.now());
-        return mapToResponse(customerRepository.save(customer));
+        Customer saved = customerRepository.save(customer);
+
+        // Jika email berubah, terbitkan JWT baru agar sesi pelanggan tidak putus (401).
+        String refreshedToken = null;
+        if (saved.getEmail() != null && !saved.getEmail().equalsIgnoreCase(currentEmail)) {
+            String roleName = "ROLE_" + saved.getTipeAkun().trim().toUpperCase(Locale.ROOT);
+            refreshedToken = jwtTokenProvider.generateToken(saved.getEmail(), roleName);
+        }
+
+        return mapToResponse(saved, refreshedToken);
     }
 
     @Transactional
@@ -134,7 +147,11 @@ public class CustomerService {
 
     @Transactional
     public void deleteCustomerById(UUID id) {
-        customerRepository.delete(findEntityById(id));
+        Customer target = findEntityById(id);
+        if ("ADMIN".equalsIgnoreCase(target.getTipeAkun())) {
+            throw new AccessDeniedException("Akun bertipe ADMIN tidak dapat dihapus melalui manajemen pelanggan.");
+        }
+        customerRepository.delete(target);
     }
 
     private Customer findEntityById(UUID id) {
@@ -148,6 +165,10 @@ public class CustomerService {
     }
 
     private CustomerResponse mapToResponse(Customer customer) {
+        return mapToResponse(customer, null);
+    }
+
+    private CustomerResponse mapToResponse(Customer customer, String token) {
         return CustomerResponse.builder()
                 .idUser(customer.getIdUser())
                 .nama(customer.getNama())
@@ -158,6 +179,7 @@ public class CustomerService {
                 .fotoProfil(customer.getFotoProfil())
                 .createdAt(customer.getCreatedAt())
                 .updatedAt(customer.getUpdatedAt())
+                .token(token)
                 .build();
     }
 }

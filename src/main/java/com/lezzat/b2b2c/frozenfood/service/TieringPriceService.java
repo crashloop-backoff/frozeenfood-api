@@ -297,6 +297,7 @@ public class TieringPriceService {
                     .productBatch(deduction.batch())
                     .quantity(deduction.quantityDeducted())
                     .hargaSatuanSnapshot(deduction.rawUnitPrice())
+                    .hargaModalSatuan(OrderItem.resolveHargaModalSatuan(deduction.batch()))
                     .subtotalItem(deduction.rawSubtotal())
                     .build();
 

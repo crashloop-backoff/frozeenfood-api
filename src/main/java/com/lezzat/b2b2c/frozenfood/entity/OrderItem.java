@@ -53,6 +53,27 @@ public class OrderItem {
     @Column(name = "harga_satuan_snapshot", nullable = false, precision = 15, scale = 2)
     private BigDecimal hargaSatuanSnapshot;
 
+    // Salinan harga modal per unit saat transaksi dibuat (batch FEFO -> produk -> NULL)
+    @Column(name = "harga_modal_satuan", precision = 14, scale = 2)
+    private BigDecimal hargaModalSatuan;
+
     @Column(name = "subtotal_item", nullable = false, precision = 15, scale = 2)
     private BigDecimal subtotalItem;
+
+    /**
+     * Menentukan snapshot harga modal satuan dari batch FEFO yang dikonsumsi:
+     * 1) modal batch bila diisi, 2) modal produk bila diisi, 3) null bila belum ada.
+     */
+    public static BigDecimal resolveHargaModalSatuan(ProductBatch batch) {
+        if (batch == null) {
+            return null;
+        }
+        if (batch.getHargaModal() != null) {
+            return batch.getHargaModal();
+        }
+        if (batch.getProduct() != null && batch.getProduct().getHargaModal() != null) {
+            return batch.getProduct().getHargaModal();
+        }
+        return null;
+    }
 }

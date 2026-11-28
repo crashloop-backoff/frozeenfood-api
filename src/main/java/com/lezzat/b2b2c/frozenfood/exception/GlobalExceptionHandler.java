@@ -2,10 +2,14 @@ package com.lezzat.b2b2c.frozenfood.exception;
 
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -36,6 +40,22 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
+    // Akun nonaktif (isActive = false) -> 403 dengan pesan ramah Indonesia.
+    @ExceptionHandler(DisabledException.class)
+    public ResponseEntity<Map<String, Object>> handleDisabledAccount(DisabledException ex) {
+        return buildResponse(HttpStatus.FORBIDDEN,
+                "Akun Anda sedang nonaktif. Silakan hubungi admin Lezzat Frozen Food untuk bantuan lebih lanjut.");
+    }
+
+    // Validasi argumen bisnis (mis. tipeAkun tidak valid, produk nonaktif) -> 400.
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {
+        String pesan = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Permintaan tidak valid.";
+        return buildResponse(HttpStatus.BAD_REQUEST, pesan);
+    }
+
     @ExceptionHandler(DeliveryRadiusExceededException.class)
     public ResponseEntity<Map<String, Object>> handleRadiusExceeded(DeliveryRadiusExceededException ex) {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
@@ -49,6 +69,30 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidDeliveryRouteException.class)
     public ResponseEntity<Map<String, Object>> handleInvalidDeliveryRoute(InvalidDeliveryRouteException ex) {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidReportRangeException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidReportRange(InvalidReportRangeException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidTripTransitionException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidTripTransition(InvalidTripTransitionException ex) {
+        return buildResponse(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler({PessimisticLockingFailureException.class, ObjectOptimisticLockingFailureException.class})
+    public ResponseEntity<Map<String, Object>> handleLockConflict(RuntimeException ex) {
+        return buildResponse(HttpStatus.CONFLICT,
+                "Perencanaan pengiriman sedang diproses oleh admin lain, silakan coba kembali beberapa saat lagi");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
+        String pesan = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Anda tidak memiliki izin untuk mengakses data ini";
+        return buildResponse(HttpStatus.FORBIDDEN, pesan);
     }
 
     @ExceptionHandler(DuplicateDeliveryException.class)

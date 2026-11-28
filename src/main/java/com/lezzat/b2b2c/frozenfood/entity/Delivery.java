@@ -6,6 +6,8 @@ package com.lezzat.b2b2c.frozenfood.entity;
 //           status_delivery, created_at, updated_at, deleted_at,
 //           + V3: pelaksana, ongkir, sumber_jarak, estimasi_tiba, nama_pengantar, alasan_keputusan.
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -19,6 +21,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -94,6 +97,37 @@ public class Delivery {
 
     @Column(name = "longitude_tujuan")
     private Double longitudeTujuan;
+
+    // --- Siklus perjalanan & slot pengiriman (V6__smart_delivery_foundation.sql) ---
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_trip")
+    private DeliveryTrip trip;
+
+    @Column(name = "urutan_stop")
+    private Integer urutanStop;
+
+    @Column(name = "aktual_tiba")
+    private Instant aktualTiba;
+
+    @Column(name = "slot_mulai")
+    private Instant slotMulai;
+
+    @Column(name = "slot_selesai")
+    private Instant slotSelesai;
+
+    @Column(name = "prioritas", nullable = false)
+    @Builder.Default
+    private Integer prioritas = 0;
+
+    @Column(name = "menit_estimasi_ruas")
+    private Integer menitEstimasiRuas;
+
+    @Column(name = "jarak_ruas_km", precision = 8, scale = 2)
+    private BigDecimal jarakRuasKm;
+
+    // --- Keputusan moda berdasar kelayakan (V7__eta_calibration.sql) ---
+    @Column(name = "alasan_mode", columnDefinition = "TEXT")
+    private String alasanMode;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;

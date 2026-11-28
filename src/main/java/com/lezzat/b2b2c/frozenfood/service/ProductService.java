@@ -1,6 +1,7 @@
 package com.lezzat.b2b2c.frozenfood.service;
 
 import com.lezzat.b2b2c.frozenfood.dto.request.ProductRequest;
+import com.lezzat.b2b2c.frozenfood.dto.response.AdminProductResponse;
 import com.lezzat.b2b2c.frozenfood.dto.response.ProductCatalogResponse;
 import com.lezzat.b2b2c.frozenfood.entity.Product;
 import com.lezzat.b2b2c.frozenfood.entity.ProductBatch;
@@ -62,6 +63,7 @@ public class ProductService {
                 .kategori(request.getKategori())
                 .hargaEceran(request.getHargaEceran())
                 .hargaBeli(hargaBeli)
+                .hargaModal(request.getHargaModal())
                 .keuntungan(keuntungan)
                 .berat(request.getBerat())
                 .volume(request.getVolume())
@@ -77,7 +79,48 @@ public class ProductService {
     }
 
     @Transactional
+    public AdminProductResponse createProductAdmin(ProductRequest request) {
+        if (productRepository.existsByNamaProdukIgnoreCase(request.getNamaProduk())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Oops! Produk '" + request.getNamaProduk() + "' sepertinya sudah ada di daftar jualanmu nih. Mau edit produk yang sudah ada saja?");
+        }
+        String customId = generateProductId(request.getKategori());
+        BigDecimal hargaEceran = request.getHargaEceran() != null ? request.getHargaEceran() : BigDecimal.ZERO;
+        BigDecimal hargaBeli = request.getHargaBeli() != null ? request.getHargaBeli() : BigDecimal.ZERO;
+        BigDecimal keuntungan = hargaEceran.subtract(hargaBeli);
+
+        Product product = Product.builder()
+                .idProduk(customId)
+                .namaProduk(request.getNamaProduk())
+                .deskripsiProduk(request.getDeskripsiProduk())
+                .kategori(request.getKategori())
+                .hargaEceran(request.getHargaEceran())
+                .hargaBeli(hargaBeli)
+                .hargaModal(request.getHargaModal())
+                .keuntungan(keuntungan)
+                .berat(request.getBerat())
+                .volume(request.getVolume())
+                .gambar(request.getGambar())
+                .isActive(request.getIsActive() != null ? request.getIsActive() : true)
+                .build();
+
+        Product savedProduct = productRepository.save(product);
+        return mapToAdminResponse(savedProduct);
+    }
+
+    @Transactional
     public ProductCatalogResponse updateProduct(String id, ProductRequest request) {
+        Product updatedProduct = applyProductUpdate(id, request);
+        return mapToResponse(updatedProduct);
+    }
+
+    @Transactional
+    public AdminProductResponse updateProductAdmin(String id, ProductRequest request) {
+        Product updatedProduct = applyProductUpdate(id, request);
+        return mapToAdminResponse(updatedProduct);
+    }
+
+    private Product applyProductUpdate(String id, ProductRequest request) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Produk tidak ditemukan dengan ID: " + id));
 
@@ -90,6 +133,7 @@ public class ProductService {
         product.setKategori(request.getKategori());
         product.setHargaEceran(request.getHargaEceran());
         product.setHargaBeli(hargaBeli);
+        product.setHargaModal(request.getHargaModal());
         product.setKeuntungan(keuntungan);
         product.setBerat(request.getBerat());
         product.setVolume(request.getVolume());
@@ -98,8 +142,21 @@ public class ProductService {
             product.setIsActive(request.getIsActive());
         }
 
-        Product updatedProduct = productRepository.save(product);
-        return mapToResponse(updatedProduct);
+        return productRepository.save(product);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminProductResponse> getAllProductsAdmin() {
+        return productRepository.findAll().stream()
+                .map(this::mapToAdminResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public AdminProductResponse getProductByIdAdmin(String id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Produk tidak ditemukan dengan ID: " + id));
+        return mapToAdminResponse(product);
     }
 
     @Transactional(readOnly = true)
@@ -281,20 +338,12 @@ public class ProductService {
                         t.getIdTiering(), t.getMinQty(), t.getMaxQty(), t.getHargaPerUnit()))
                 .toList();
 
-        BigDecimal hargaEceran = product.getHargaEceran() != null ? product.getHargaEceran() : BigDecimal.ZERO;
-        BigDecimal hargaBeli = product.getHargaBeli() != null ? product.getHargaBeli() : BigDecimal.ZERO;
-        BigDecimal keuntungan = product.getKeuntungan() != null
-                ? product.getKeuntungan()
-                : hargaEceran.subtract(hargaBeli);
-
         return ProductCatalogResponse.builder()
                 .idProduk(product.getIdProduk())
                 .namaProduk(product.getNamaProduk())
                 .deskripsiProduk(product.getDeskripsiProduk())
                 .kategori(product.getKategori())
                 .hargaEceran(product.getHargaEceran())
-                .hargaBeli(hargaBeli)
-                .keuntungan(keuntungan)
                 .berat(product.getBerat())
                 .volume(product.getVolume())
                 .gambar(product.getGambar())
@@ -311,6 +360,42 @@ public class ProductService {
                 .nearestExpDate(nearestExpDate)
                 .tieringPrices(tieringItems)
                 .activeBatches(batchCatalogItems)
+                .build();
+    }
+
+    private AdminProductResponse mapToAdminResponse(Product product) {
+        ProductCatalogResponse catalog = mapToResponse(product);
+        BigDecimal hargaEceran = product.getHargaEceran() != null ? product.getHargaEceran() : BigDecimal.ZERO;
+        BigDecimal hargaBeli = product.getHargaBeli() != null ? product.getHargaBeli() : BigDecimal.ZERO;
+        BigDecimal keuntungan = product.getKeuntungan() != null
+                ? product.getKeuntungan()
+                : hargaEceran.subtract(hargaBeli);
+
+        return AdminProductResponse.builder()
+                .idProduk(catalog.getIdProduk())
+                .namaProduk(catalog.getNamaProduk())
+                .deskripsiProduk(catalog.getDeskripsiProduk())
+                .kategori(catalog.getKategori())
+                .hargaEceran(catalog.getHargaEceran())
+                .hargaBeli(hargaBeli)
+                .hargaModal(product.getHargaModal())
+                .keuntungan(keuntungan)
+                .berat(catalog.getBerat())
+                .volume(catalog.getVolume())
+                .gambar(catalog.getGambar())
+                .isActive(catalog.getIsActive())
+                .totalStock(catalog.getTotalStock())
+                .isClearance(catalog.getIsClearance())
+                .stokClearance(catalog.getStokClearance())
+                .hargaClearance(catalog.getHargaClearance())
+                .hargaSetelahDiskon(catalog.getHargaSetelahDiskon())
+                .diskonPersen(catalog.getDiskonPersen())
+                .sisaHariExpired(catalog.getSisaHariExpired())
+                .tipeDeal(catalog.getTipeDeal())
+                .labelDeal(catalog.getLabelDeal())
+                .nearestExpDate(catalog.getNearestExpDate())
+                .tieringPrices(catalog.getTieringPrices())
+                .activeBatches(catalog.getActiveBatches())
                 .build();
     }
 }

@@ -1,5 +1,7 @@
     package com.lezzat.b2b2c.frozenfood.service;
 
+    import java.util.Locale;
+    import java.util.Set;
     import java.util.UUID;
 
     import org.springframework.security.authentication.AuthenticationManager;
@@ -39,12 +41,20 @@
 
         @Transactional
         public AuthResponse register(RegisterRequest request) {
-            // 1. Validasi Absolut: Jangan sampai ada duplikasi email di sistem
+            // 1. Validasi Absolut: Tolak registrasi mandiri selain B2C atau B2B
+            String normalizedTipeAkun = request.getTipeAkun() != null
+                    ? request.getTipeAkun().trim().toUpperCase(Locale.ROOT)
+                    : "";
+            if (!Set.of("B2C", "B2B").contains(normalizedTipeAkun)) {
+                throw new IllegalArgumentException("Tipe akun hanya boleh B2C atau B2B.");
+            }
+
+            // 2. Validasi Absolut: Jangan sampai ada duplikasi email di sistem
             if (customerRepository.findByEmail(request.getEmail()).isPresent()) {
                 throw new IllegalArgumentException("Email sudah terdaftar di sistem!");
             }
 
-            // 2. Rakit entitas Customer baru
+            // 3. Rakit entitas Customer baru
             Customer customer = new Customer();
             customer.setNama(request.getNama());
             customer.setEmail(request.getEmail());
@@ -54,7 +64,7 @@
 
             customer.setNoTelp(request.getNoTelp());
             customer.setAlamat(request.getAlamat());
-            customer.setTipeAkun(request.getTipeAkun().trim().toUpperCase());
+            customer.setTipeAkun(normalizedTipeAkun);
             customer.setIsActive(true); // Akun baru langsung aktif
 
             // 3. Simpan ke database

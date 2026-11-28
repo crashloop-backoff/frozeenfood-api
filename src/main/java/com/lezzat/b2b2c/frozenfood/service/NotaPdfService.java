@@ -7,6 +7,7 @@ import com.lezzat.b2b2c.frozenfood.entity.Payment;
 import com.lezzat.b2b2c.frozenfood.repository.DeliveryRepository;
 import com.lezzat.b2b2c.frozenfood.repository.OrderRepository;
 import com.lezzat.b2b2c.frozenfood.repository.PaymentRepository;
+import com.lezzat.b2b2c.frozenfood.security.AccessControlHelper;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
@@ -21,6 +22,7 @@ import com.lowagie.text.pdf.PdfWriter;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +66,7 @@ public class NotaPdfService {
     private final PaymentRepository paymentRepository;
     private final DeliveryRepository deliveryRepository;
     private final TieringPriceService tieringPriceService;
+    private final AccessControlHelper accessControlHelper;
 
     /**
      * Password pemilik PDF (untuk mengunci izin edit). Bisa diatur di application.yml:
@@ -74,10 +77,11 @@ public class NotaPdfService {
     private String ownerPassword;
 
     @Transactional(readOnly = true)
-    public byte[] generateNotaPdf(UUID idOrder) {
+    public byte[] generateNotaPdf(UUID idOrder, Authentication authentication) {
         Order order = orderRepository.findByIdWithItems(idOrder)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Order dengan id " + idOrder + " tidak ditemukan"));
+        accessControlHelper.assertOrderOwnerOrAdmin(order, authentication);
 
         Payment payment = paymentRepository.findByOrder_IdOrder(idOrder).stream()
                 .max((a, b) -> a.getCreatedAt().compareTo(b.getCreatedAt()))

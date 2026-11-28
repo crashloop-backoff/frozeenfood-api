@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,8 +22,10 @@ public class PaymentController {
     private final PaymentService paymentService;
 
     @PostMapping
-    public ResponseEntity<PaymentResponse> initiate(@Valid @RequestBody PaymentRequest request) {
-        PaymentResponse response = paymentService.initiatePayment(request);
+    public ResponseEntity<PaymentResponse> initiate(
+            @Valid @RequestBody PaymentRequest request,
+            Authentication authentication) {
+        PaymentResponse response = paymentService.initiatePayment(request, authentication);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -33,12 +36,16 @@ public class PaymentController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<PaymentResponse> getById(@PathVariable UUID id) {
-        return ResponseEntity.ok(paymentService.getById(id));
+    public ResponseEntity<PaymentResponse> getById(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        return ResponseEntity.ok(paymentService.getById(id, authentication));
     }
 
     @GetMapping("/order/{idOrder}")
-    public ResponseEntity<List<PaymentResponse>> getByOrder(@PathVariable UUID idOrder) {
-        return ResponseEntity.ok(paymentService.getByOrderId(idOrder));
+    public ResponseEntity<List<PaymentResponse>> getByOrder(
+            @PathVariable UUID idOrder,
+            Authentication authentication) {
+        return ResponseEntity.ok(paymentService.getByOrderId(idOrder, authentication));
     }
 }

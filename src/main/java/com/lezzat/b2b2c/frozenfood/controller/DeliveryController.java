@@ -14,6 +14,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -28,6 +30,7 @@ public class DeliveryController {
     private final DeliveryRoutePlanner deliveryRoutePlanner;
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<DeliveryResponse>> getAll(
             @RequestParam(required = false) String statusDelivery,
             @RequestParam(required = false) String status) {
@@ -36,46 +39,58 @@ public class DeliveryController {
     }
 
     @PostMapping
-    public ResponseEntity<DeliveryResponse> create(@Valid @RequestBody DeliveryRequest request) {
-        DeliveryResponse response = deliveryService.createDelivery(request);
+    public ResponseEntity<DeliveryResponse> create(
+            @Valid @RequestBody DeliveryRequest request,
+            Authentication authentication) {
+        DeliveryResponse response = deliveryService.createDelivery(request, authentication);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     /** Pratinjau ongkir/jadwal/pelaksana tanpa menyimpan apa pun. */
     @PostMapping("/estimate")
-    public ResponseEntity<DeliveryEstimateResponse> estimate(@Valid @RequestBody DeliveryEstimateRequest request) {
-        return ResponseEntity.ok(deliveryService.estimate(request));
+    public ResponseEntity<DeliveryEstimateResponse> estimate(
+            @Valid @RequestBody DeliveryEstimateRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(deliveryService.estimate(request, authentication));
     }
 
     /** Perencanaan rute kurir motor toko untuk beberapa pengiriman (khusus ADMIN). */
     @PostMapping("/rute")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DeliveryRouteResponse> rencanakanRute(@Valid @RequestBody DeliveryRouteRequest request) {
         return ResponseEntity.ok(deliveryRoutePlanner.rencanakanRute(request.idDeliveries()));
     }
 
     @PatchMapping("/{id}/konfirmasi-admin")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DeliveryResponse> konfirmasiAdmin(
             @PathVariable UUID id, @Valid @RequestBody DeliveryKonfirmasiRequest request) {
         return ResponseEntity.ok(deliveryService.konfirmasiAdmin(id, request));
     }
 
     @PatchMapping("/{id}/pengantar")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DeliveryResponse> setPengantar(
             @PathVariable UUID id, @Valid @RequestBody DeliveryPengantarRequest request) {
         return ResponseEntity.ok(deliveryService.setPengantar(id, request.namaPengantar()));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<DeliveryResponse> getById(@PathVariable UUID id) {
-        return ResponseEntity.ok(deliveryService.getById(id));
+    public ResponseEntity<DeliveryResponse> getById(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        return ResponseEntity.ok(deliveryService.getById(id, authentication));
     }
 
     @GetMapping("/order/{idOrder}")
-    public ResponseEntity<DeliveryResponse> getByOrder(@PathVariable UUID idOrder) {
-        return ResponseEntity.ok(deliveryService.getByOrderId(idOrder));
+    public ResponseEntity<DeliveryResponse> getByOrder(
+            @PathVariable UUID idOrder,
+            Authentication authentication) {
+        return ResponseEntity.ok(deliveryService.getByOrderId(idOrder, authentication));
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DeliveryResponse> updateStatus(
             @PathVariable UUID id,
             @RequestParam String statusDelivery) {

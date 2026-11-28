@@ -8,9 +8,11 @@ import com.lezzat.b2b2c.frozenfood.entity.Payment;
 import com.lezzat.b2b2c.frozenfood.exception.DuplicatePaymentException;
 import com.lezzat.b2b2c.frozenfood.repository.OrderRepository;
 import com.lezzat.b2b2c.frozenfood.repository.PaymentRepository;
+import com.lezzat.b2b2c.frozenfood.security.AccessControlHelper;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +44,7 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final OrderRepository orderRepository;
+    private final AccessControlHelper accessControlHelper;
 
     // Masa berlaku kode pembayaran (VA/QRIS) sebelum expiredAt — belum ada
     // keputusan bisnis resmi, default 24 jam, configurable lewat
@@ -50,10 +53,11 @@ public class PaymentService {
     private long paymentExpiryHours;
 
     @Transactional
-    public PaymentResponse initiatePayment(PaymentRequest request) {
+    public PaymentResponse initiatePayment(PaymentRequest request, Authentication authentication) {
         Order order = orderRepository.findById(request.idOrder())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Order dengan id " + request.idOrder() + " tidak ditemukan"));
+        accessControlHelper.assertOrderOwnerOrAdmin(order, authentication);
 
         // Tabel payments UNIQUE(id_order): 1 order hanya boleh 1 payment.
         // Dicek di sini supaya klien dapat 409 dengan pesan jelas, bukan 500.
@@ -102,12 +106,18 @@ public class PaymentService {
     }
 
     @Transactional(readOnly = true)
-    public PaymentResponse getById(UUID idPayment) {
-        return toResponse(findOrThrow(idPayment));
+    public PaymentResponse getById(UUID idPayment, Authentication authentication) {
+        Payment payment = findOrThrow(idPayment);
+        accessControlHelper.assertOrderOwnerOrAdmin(payment.getOrder(), authentication);
+        return toResponse(payment);
     }
 
     @Transactional(readOnly = true)
-    public List<PaymentResponse> getByOrderId(UUID idOrder) {
+    public List<PaymentResponse> getByOrderId(UUID idOrder, Authentication authentication) {
+        Order order = orderRepository.findById(idOrder)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Order dengan id " + idOrder + " tidak ditemukan"));
+        accessControlHelper.assertOrderOwnerOrAdmin(order, authentication);
         return paymentRepository.findByOrder_IdOrder(idOrder)
                 .stream()
                 .map(this::toResponse)

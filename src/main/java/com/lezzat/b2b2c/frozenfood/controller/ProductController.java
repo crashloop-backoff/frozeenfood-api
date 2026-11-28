@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -41,12 +42,14 @@ public class ProductController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ProductCatalogResponse> createProduct(@Valid @RequestBody ProductRequest request) {
         return new ResponseEntity<>(productService.createProduct(request), HttpStatus.CREATED);
     }
 
     // Parameter @PathVariable diubah dari UUID menjadi String
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ProductCatalogResponse> updateProduct(
             @PathVariable String id, 
             @Valid @RequestBody ProductRequest request) {
@@ -55,6 +58,7 @@ public class ProductController {
 
     // Parameter @PathVariable diubah dari UUID menjadi String
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteProduct(@PathVariable String id) {
         productService.deleteProduct(id);
         return ResponseEntity.noContent().build();
@@ -63,6 +67,7 @@ public class ProductController {
     public record TieringPriceRequest(Integer minQty, Integer maxQty, BigDecimal hargaPerUnit) {}
 
     @PostMapping("/{id}/tiering")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ProductCatalogResponse> addTieringPrice(
             @PathVariable String id,
             @RequestBody TieringPriceRequest request) {
@@ -71,12 +76,14 @@ public class ProductController {
     }
 
     @DeleteMapping("/tiering/{idTiering}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteTieringPrice(@PathVariable UUID idTiering) {
         productService.deleteTieringPrice(idTiering);
         return ResponseEntity.noContent().build();
     }
 
     @PutMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ProductCatalogResponse> uploadProductImage(
             @PathVariable String id,
             @RequestParam("file") MultipartFile file) {

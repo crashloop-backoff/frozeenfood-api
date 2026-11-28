@@ -81,7 +81,8 @@ class FrozenFoodApplicationTests {
         Payment payment = Payment.builder().idPayment(UUID.randomUUID()).order(order).gatewayRef("MOCK-1").status("PENDING").build();
         when(paymentRepo.findByGatewayRef("MOCK-1")).thenReturn(Optional.of(payment));
 
-        new PaymentService(paymentRepo, orderRepo).handleCallback(new PaymentCallbackRequest("MOCK-1", "LUNAS", BigDecimal.ZERO));
+        new PaymentService(paymentRepo, orderRepo, new com.lezzat.b2b2c.frozenfood.security.AccessControlHelper())
+                .handleCallback(new PaymentCallbackRequest("MOCK-1", "LUNAS", BigDecimal.ZERO));
         assertEquals("DIBAYAR", order.getStatus());
     }
 }
