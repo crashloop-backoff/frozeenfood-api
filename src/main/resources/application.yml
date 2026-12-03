@@ -27,7 +27,7 @@ lezzat:
     schedule: { open: "09:00", close: "21:00", same-day-cutoff: "15:00", zone: Asia/Jakarta }
     # Aktifkan OSRM rute asli dengan mengubah enabled menjadi true (atau env LEZZAT_DELIVERY_ROUTING_ENABLED=true)
     routing:
-      enabled: false
+      enabled: true
       base-url: https://router.project-osrm.org
       timeout-ms: 4000
       user-agent: "LezzatFrozenFood/1.0 (tugas kuliah)"
