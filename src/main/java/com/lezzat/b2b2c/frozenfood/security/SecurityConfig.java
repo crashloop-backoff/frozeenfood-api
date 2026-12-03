@@ -78,6 +78,8 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
                 .cors(Customizer.withDefaults())
+                // Pastikan header keamanan termasuk X-Content-Type-Options: nosniff selalu aktif (termasuk /uploads/**)
+                .headers(headers -> headers.contentTypeOptions(Customizer.withDefaults()))
                 // MATIKAN CSRF: API kita menggunakan token JWT murni, bukan session berbasis browser
                 .csrf(AbstractHttpConfigurer::disable)
                 // Aturan Rute (Routing Rules)
@@ -113,7 +115,7 @@ public class SecurityConfig {
                 // Zona Hibrid: Katalog produk hanya GET yang publik; mutasi produk wajib ADMIN
                 .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**").permitAll()
                 .requestMatchers("/api/products/**").hasRole("ADMIN")
-                .requestMatchers("/api/payments/callback").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/payments/callback").permitAll()
                 .requestMatchers("/uploads/**").permitAll()
                 .requestMatchers("/error").permitAll()
                 // Default Hukum Sapu Jagat: Sisa endpoint lainnya WAJIB bawa Token JWT

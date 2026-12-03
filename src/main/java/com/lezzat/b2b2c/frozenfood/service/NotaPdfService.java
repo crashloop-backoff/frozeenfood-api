@@ -21,10 +21,13 @@ import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
@@ -47,6 +50,7 @@ import java.util.UUID;
  * ASUMSI (sama seperti sebelumnya): Customer.getNama()/getEmail(); Payment yang
  * ditampilkan = yang TERBARU.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NotaPdfService {
@@ -93,7 +97,11 @@ public class NotaPdfService {
         try {
             return buildPdf(order, payment, delivery);
         } catch (Exception e) {
-            throw new RuntimeException("Gagal membuat PDF nota: " + e.getMessage(), e);
+            log.error("Gagal membuat dokumen PDF nota untuk order {}", idOrder, e);
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Gagal membuat dokumen nota PDF. Silakan coba lagi beberapa saat."
+            );
         }
     }
 

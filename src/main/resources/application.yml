@@ -17,13 +17,27 @@ spring:
     clean-disabled: false
     baseline-on-migrate: true
     validate-on-migrate: false
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 5MB
   web:
     error:
-      include-message: always
+      include-message: never
+      include-stacktrace: never
+      include-exception: false
 app:
   # Wajib diisi lewat environment variable JWT_SECRET (minimal 32 byte). Lihat .env.example.
   jwt-secret: ${JWT_SECRET:}
   jwt-expiration-milliseconds: ${JWT_EXPIRATION_MS:86400000}
+  payment:
+    demo-simulator-enabled: ${APP_PAYMENT_DEMO_SIMULATOR_ENABLED:true}
+  midtrans:
+    server-key: ${MIDTRANS_SERVER_KEY:}
+    is-production: ${MIDTRANS_IS_PRODUCTION:false}
+    snap-url: ${MIDTRANS_SNAP_URL:}
+    api-base-url: ${MIDTRANS_API_BASE_URL:}
+    timeout-ms: ${MIDTRANS_TIMEOUT_MS:10000}
 lezzat:
   delivery:
     max-radius-km: 15.0

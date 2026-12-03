@@ -12,6 +12,7 @@ import com.lezzat.b2b2c.frozenfood.exception.DuplicateDeliveryException;
 import com.lezzat.b2b2c.frozenfood.exception.InvalidDeliveryStatusException;
 import com.lezzat.b2b2c.frozenfood.repository.DeliveryRepository;
 import com.lezzat.b2b2c.frozenfood.repository.OrderRepository;
+import com.lezzat.b2b2c.frozenfood.repository.PaymentRepository;
 import com.lezzat.b2b2c.frozenfood.repository.ProductRepository;
 import com.lezzat.b2b2c.frozenfood.security.AccessControlHelper;
 import com.lezzat.b2b2c.frozenfood.service.core.DeliveryPlanner;
@@ -44,6 +45,7 @@ public class DeliveryService {
 
     private final DeliveryRepository deliveryRepository;
     private final OrderRepository orderRepository;
+    private final PaymentRepository paymentRepository;
     private final ProductRepository productRepository;
     private final DeliveryPlanner planner;
     private final DeliveryProperties props;
@@ -83,6 +85,8 @@ public class DeliveryService {
         if (deliveryRepository.findByOrder_IdOrder(request.idOrder()).isPresent()) {
             throw new DuplicateDeliveryException("Order " + request.idOrder() + " sudah memiliki pengiriman");
         }
+        assertOrderHasNoPayment(order.getIdOrder(),
+                "Pengiriman tidak dapat dibuat karena pembayaran untuk pesanan ini sudah dibuat.");
 
         DeliverySlotService.SlotTervalidasi slot = deliverySlotService.validasiSlotCheckout(
                 request.slotMulai(), request.slotSelesai());
@@ -199,12 +203,26 @@ public class DeliveryService {
                     "Konfirmasi admin hanya untuk pengiriman berstatus MENUNGGU_KONFIRMASI_ADMIN (saat ini: "
                             + d.getStatusDelivery() + ")");
         }
+        Order order = d.getOrder();
+        if (order != null && order.getIdOrder() != null) {
+            order = orderRepository.findByIdForUpdate(order.getIdOrder()).orElse(order);
+            assertOrderHasNoPayment(order.getIdOrder(),
+                    "Ongkos kirim tidak dapat diubah karena pembayaran untuk pesanan ini sudah dibuat atau sudah lunas.");
+        }
         d.setOngkir(req.ongkir().setScale(2, java.math.RoundingMode.HALF_UP));
         d.setNamaPengantar(req.namaPengantar().trim());
         d.setStatusDelivery(DeliveryStatusMachine.MENUNGGU_PICKUP);
         d.setUpdatedAt(LocalDateTime.now());
-        syncOrderOngkir(d.getOrder(), d.getOngkir());
+        if (order != null) {
+            syncOrderOngkir(order, d.getOngkir());
+        }
         return toResponse(d);
+    }
+
+    private void assertOrderHasNoPayment(UUID idOrder, String message) {
+        if (paymentRepository != null && !paymentRepository.findByOrder_IdOrder(idOrder).isEmpty()) {
+            throw new IllegalStateException(message);
+        }
     }
 
     @Transactional

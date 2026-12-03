@@ -134,7 +134,8 @@ class DeliveryModaTest {
         });
 
         DeliveryService service = new DeliveryService(
-                deliveryRepository, orderRepository, productRepository, planner, defaultProps(), slotService, new AccessControlHelper());
+                deliveryRepository, orderRepository, mock(com.lezzat.b2b2c.frozenfood.repository.PaymentRepository.class),
+                productRepository, planner, defaultProps(), slotService, new AccessControlHelper());
 
         DeliveryResponse response = service.createDelivery(
                 new DeliveryRequest(idOrder, "Jl. Solo 14", -7.78, 110.42, null), auth);

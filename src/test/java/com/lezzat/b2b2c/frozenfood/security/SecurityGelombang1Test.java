@@ -47,6 +47,7 @@ import com.lezzat.b2b2c.frozenfood.service.core.DeliveryPlanner;
 import com.lezzat.b2b2c.frozenfood.service.core.DeliveryProperties;
 import com.lezzat.b2b2c.frozenfood.service.core.DeliveryRoutePlanner;
 import com.lezzat.b2b2c.frozenfood.service.core.FefoInventoryService;
+import com.lezzat.b2b2c.frozenfood.service.core.MidtransClient;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -525,6 +526,7 @@ class SecurityGelombang1Test {
         OrderRepository orderRepo = mock(OrderRepository.class);
         when(orderRepo.findByIdWithItems(idOrder)).thenReturn(Optional.of(orderKorban));
         when(orderRepo.findById(idOrder)).thenReturn(Optional.of(orderKorban));
+        when(orderRepo.findByIdForUpdate(idOrder)).thenReturn(Optional.of(orderKorban));
         OrderService realOrderService = new OrderService(
                 orderRepo, mock(CustomerRepository.class), mock(ProductRepository.class),
                 mock(TieringPriceService.class), mock(FefoInventoryService.class), acl);
@@ -543,7 +545,8 @@ class SecurityGelombang1Test {
         when(payRepo.findById(idPayment)).thenReturn(Optional.of(paymentKorban));
         when(payRepo.findByOrder_IdOrder(idOrder)).thenReturn(List.of(paymentKorban));
         PaymentService realPaymentService = new PaymentService(
-                payRepo, orderRepo, mock(FefoInventoryService.class), acl,
+                payRepo, orderRepo, delivRepo, mock(FefoInventoryService.class), acl,
+                mock(MidtransClient.class),
                 java.time.Clock.system(java.time.ZoneId.of("Asia/Jakarta")));
         assertThrows(AccessDeniedException.class, () -> realPaymentService.initiatePayment(new PaymentRequest(idOrder, "QRIS"), authPenyerang));
         assertThrows(AccessDeniedException.class, () -> realPaymentService.getById(idPayment, authPenyerang));
@@ -555,7 +558,7 @@ class SecurityGelombang1Test {
         when(delivRepo.findById(idDelivery)).thenReturn(Optional.of(deliveryKorban));
         when(delivRepo.findByOrder_IdOrder(idOrder)).thenReturn(Optional.of(deliveryKorban));
         DeliveryService realDeliveryService = new DeliveryService(
-                delivRepo, orderRepo, mock(ProductRepository.class), mock(DeliveryPlanner.class),
+                delivRepo, orderRepo, payRepo, mock(ProductRepository.class), mock(DeliveryPlanner.class),
                 new DeliveryProperties(), mock(DeliverySlotService.class), acl);
 
         assertThrows(AccessDeniedException.class, () -> realDeliveryService.createDelivery(

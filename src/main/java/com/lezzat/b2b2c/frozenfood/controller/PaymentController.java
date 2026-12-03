@@ -3,6 +3,7 @@ package com.lezzat.b2b2c.frozenfood.controller;
 import com.lezzat.b2b2c.frozenfood.dto.request.PaymentCallbackRequest;
 import com.lezzat.b2b2c.frozenfood.dto.request.PaymentRequest;
 import com.lezzat.b2b2c.frozenfood.dto.response.PaymentResponse;
+import com.lezzat.b2b2c.frozenfood.dto.response.SnapTokenResponse;
 import com.lezzat.b2b2c.frozenfood.service.PaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +30,37 @@ public class PaymentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // Endpoint publik untuk dipanggil payment gateway (webhook), bukan oleh customer langsung.
+    /**
+     * Membuat Midtrans Snap token langsung dari backend menggunakan nominal database (C-03).
+     */
+    @PostMapping("/{id}/snap-token")
+    public ResponseEntity<SnapTokenResponse> createSnapToken(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        return ResponseEntity.ok(paymentService.createSnapToken(id, authentication));
+    }
+
+    /**
+     * Memverifikasi status transaksi langsung ke Midtrans Status API dari backend (aman di localhost tanpa ngrok).
+     */
+    @PostMapping("/{id}/sync-status")
+    public ResponseEntity<PaymentResponse> syncStatus(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        return ResponseEntity.ok(paymentService.syncStatusWithMidtrans(id, authentication));
+    }
+
+    /**
+     * Endpoint terpisah khusus simulasi demo lokal — nonaktif secara default (app.payment.demo-simulator-enabled=false).
+     */
+    @PostMapping("/{id}/demo-simulate-lunas")
+    public ResponseEntity<PaymentResponse> demoSimulateLunas(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        return ResponseEntity.ok(paymentService.demoSimulateLunas(id, authentication));
+    }
+
+    // Webhook publik khusus server-to-server Midtrans (wajib signature_key SHA-512 & kecocokan gross_amount).
     @PostMapping("/callback")
     public ResponseEntity<PaymentResponse> callback(@Valid @RequestBody PaymentCallbackRequest request) {
         return ResponseEntity.ok(paymentService.handleCallback(request));

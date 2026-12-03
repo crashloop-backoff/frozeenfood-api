@@ -19,6 +19,7 @@ import com.lezzat.b2b2c.frozenfood.entity.ProductBatch;
 import com.lezzat.b2b2c.frozenfood.entity.TieringPrice;
 import com.lezzat.b2b2c.frozenfood.exception.InsufficientStockException;
 import com.lezzat.b2b2c.frozenfood.repository.CustomerRepository;
+import com.lezzat.b2b2c.frozenfood.repository.DeliveryRepository;
 import com.lezzat.b2b2c.frozenfood.repository.ExpiryAlertRepository;
 import com.lezzat.b2b2c.frozenfood.repository.OrderItemRepository;
 import com.lezzat.b2b2c.frozenfood.repository.OrderRepository;
@@ -29,6 +30,7 @@ import com.lezzat.b2b2c.frozenfood.repository.TieringPriceRepository;
 import com.lezzat.b2b2c.frozenfood.security.AccessControlHelper;
 import com.lezzat.b2b2c.frozenfood.service.core.ExpiryAlertScheduler;
 import com.lezzat.b2b2c.frozenfood.service.core.FefoInventoryService;
+import com.lezzat.b2b2c.frozenfood.service.core.MidtransClient;
 import com.lezzat.b2b2c.frozenfood.service.core.RouteDistanceClient;
 import com.lezzat.b2b2c.frozenfood.service.core.SmartDeliveryService;
 import jakarta.validation.Validation;
@@ -243,11 +245,14 @@ class Gelombang2IntegrityTest {
     void paymentStateMachineDanSchedulerExpiredMengembalikanStokSatuKali() {
         PaymentRepository paymentRepo = mock(PaymentRepository.class);
         OrderRepository orderRepo = mock(OrderRepository.class);
+        DeliveryRepository deliveryRepo = mock(DeliveryRepository.class);
         ProductBatchRepository batchRepo = mock(ProductBatchRepository.class);
         FefoInventoryService fefoService = new FefoInventoryService(batchRepo, FIXED_CLOCK);
+        String testServerKey = "SB-Mid-server-test-key-gelombang2";
+        MidtransClient midtransClient = new MidtransClient(testServerKey, false, "", "", 5000);
 
         PaymentService paymentService = new PaymentService(
-                paymentRepo, orderRepo, fefoService, new AccessControlHelper(), FIXED_CLOCK);
+                paymentRepo, orderRepo, deliveryRepo, fefoService, new AccessControlHelper(), midtransClient, FIXED_CLOCK);
 
         Product produk = Product.builder().idProduk("SOS-001").namaProduk("Sosis").hargaEceran(new BigDecimal("30000")).build();
         ProductBatch batch = ProductBatch.builder().idProdBatch("B-SOS001-261230").product(produk).stokAwal(10).stokOnline(7).build();
@@ -262,8 +267,9 @@ class Gelombang2IntegrityTest {
                 .idPayment(idPayment)
                 .order(order)
                 .gatewayRef("MOCK-OVERDUE")
+                .midtransOrderId("LZZ-OVERDUE-001")
                 .metodePay("QRIS")
-                .jumlah(new BigDecimal("90000"))
+                .jumlah(new BigDecimal("90000.00"))
                 .status("PENDING")
                 .expiredAt(LocalDateTime.now(FIXED_CLOCK).minusMinutes(10))
                 .build();
@@ -271,7 +277,7 @@ class Gelombang2IntegrityTest {
         when(paymentRepo.findExpiredPendingPayments(LocalDateTime.now(FIXED_CLOCK)))
                 .thenReturn(List.of(overduePayment));
         when(paymentRepo.findByIdForUpdate(idPayment)).thenReturn(Optional.of(overduePayment));
-        when(paymentRepo.findByGatewayRefForUpdate("MOCK-OVERDUE")).thenReturn(Optional.of(overduePayment));
+        when(paymentRepo.findByMidtransOrderIdForUpdate("LZZ-OVERDUE-001")).thenReturn(Optional.of(overduePayment));
         when(orderRepo.findByIdForUpdate(idOrder)).thenReturn(Optional.of(order));
         when(batchRepo.findByIdInForUpdate(List.of("B-SOS001-261230"))).thenReturn(List.of(batch));
 
@@ -282,24 +288,38 @@ class Gelombang2IntegrityTest {
         assertEquals("DIBATALKAN", order.getStatus());
         assertEquals(10, batch.getStokOnline());
 
-        // 2. Callback EXPIRED susulan bersifat idempoten & TIDAK restock dua kali
-        paymentService.handleCallback(new PaymentCallbackRequest("MOCK-OVERDUE", "EXPIRED", BigDecimal.ZERO));
+        // 2. Callback EXPIRED susulan dengan signature & nominal sah bersifat idempoten & TIDAK restock dua kali
+        String sigOverdueExpire = MidtransClient.computeSignatureHex("LZZ-OVERDUE-001", "202", "90000.00", testServerKey);
+        paymentService.handleCallback(new PaymentCallbackRequest(
+                "LZZ-OVERDUE-001", "202", "90000.00", sigOverdueExpire, "expire", null, "qris"));
         verify(batchRepo, times(1)).findByIdInForUpdate(List.of("B-SOS001-261230"));
 
-        // 3. Payment EXPIRED tidak dapat ditimpa menjadi LUNAS, dan string sembarang ditolak
+        // 3. Payment EXPIRED tidak dapat ditimpa menjadi LUNAS, dan string status sembarang ditolak
+        String sigOverdueSettle = MidtransClient.computeSignatureHex("LZZ-OVERDUE-001", "200", "90000.00", testServerKey);
         assertThrows(IllegalStateException.class, () ->
-                paymentService.handleCallback(new PaymentCallbackRequest("MOCK-OVERDUE", "LUNAS", BigDecimal.TEN)));
+                paymentService.handleCallback(new PaymentCallbackRequest(
+                        "LZZ-OVERDUE-001", "200", "90000.00", sigOverdueSettle, "settlement", "accept", "qris")));
         assertThrows(IllegalArgumentException.class, () ->
-                paymentService.handleCallback(new PaymentCallbackRequest("MOCK-OVERDUE", "ACAK", BigDecimal.ZERO)));
+                paymentService.handleCallback(new PaymentCallbackRequest(
+                        "LZZ-OVERDUE-001", "200", "90000.00", sigOverdueSettle, "ACAK", null, "qris")));
 
         // 4. Payment LUNAS tidak dapat ditimpa mundur menjadi EXPIRED atau GAGAL
         Payment paidPayment = Payment.builder()
-                .idPayment(UUID.randomUUID()).order(order).gatewayRef("MOCK-PAID").status("LUNAS").build();
-        when(paymentRepo.findByGatewayRefForUpdate("MOCK-PAID")).thenReturn(Optional.of(paidPayment));
+                .idPayment(UUID.randomUUID())
+                .order(order)
+                .gatewayRef("MOCK-PAID")
+                .midtransOrderId("LZZ-PAID-001")
+                .jumlah(new BigDecimal("90000.00"))
+                .status("LUNAS")
+                .build();
+        when(paymentRepo.findByMidtransOrderIdForUpdate("LZZ-PAID-001")).thenReturn(Optional.of(paidPayment));
+        String sigPaidExpire = MidtransClient.computeSignatureHex("LZZ-PAID-001", "202", "90000.00", testServerKey);
         assertThrows(IllegalStateException.class, () ->
-                paymentService.handleCallback(new PaymentCallbackRequest("MOCK-PAID", "EXPIRED", BigDecimal.ZERO)));
+                paymentService.handleCallback(new PaymentCallbackRequest(
+                        "LZZ-PAID-001", "202", "90000.00", sigPaidExpire, "expire", null, "qris")));
         assertThrows(IllegalStateException.class, () ->
-                paymentService.handleCallback(new PaymentCallbackRequest("MOCK-PAID", "GAGAL", BigDecimal.ZERO)));
+                paymentService.handleCallback(new PaymentCallbackRequest(
+                        "LZZ-PAID-001", "202", "90000.00", sigPaidExpire, "cancel", null, "qris")));
     }
 
     @Test

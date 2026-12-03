@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -41,6 +42,10 @@ public class Payment {
     private Order order;
 
     private String gatewayRef;
+
+    @Column(name = "midtrans_order_id", length = 120)
+    private String midtransOrderId;
+
     private String metodePay;
     private BigDecimal jumlah;
     private String status;

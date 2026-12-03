@@ -166,7 +166,8 @@ class DeliverySlotServiceTest {
                         List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_B2C")));
 
         DeliveryService deliveryService = new DeliveryService(
-                deliveryRepository, orderRepository, productRepository, planner, props, slotService,
+                deliveryRepository, orderRepository, mock(com.lezzat.b2b2c.frozenfood.repository.PaymentRepository.class),
+                productRepository, planner, props, slotService,
                 new com.lezzat.b2b2c.frozenfood.security.AccessControlHelper());
 
         DeliveryRequest req = new DeliveryRequest(

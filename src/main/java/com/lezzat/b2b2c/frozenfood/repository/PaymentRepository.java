@@ -15,6 +15,11 @@ import java.util.UUID;
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findByOrder_IdOrder(UUID idOrder);
     Optional<Payment> findByGatewayRef(String gatewayRef);
+    Optional<Payment> findByMidtransOrderId(String midtransOrderId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Payment p WHERE p.midtransOrderId = :midtransOrderId")
+    Optional<Payment> findByMidtransOrderIdForUpdate(@Param("midtransOrderId") String midtransOrderId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Payment p WHERE p.gatewayRef = :gatewayRef")

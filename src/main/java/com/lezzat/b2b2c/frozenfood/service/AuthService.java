@@ -6,7 +6,9 @@
 
     import org.springframework.security.authentication.AuthenticationManager;
     import org.springframework.security.authentication.BadCredentialsException;
+    import org.springframework.security.authentication.DisabledException;
     import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+    import jakarta.persistence.EntityNotFoundException;
     import org.springframework.security.core.Authentication;
     import org.springframework.security.core.userdetails.UserDetails;
     import org.springframework.security.core.userdetails.UserDetailsService;
@@ -51,7 +53,7 @@
 
             // 2. Validasi Absolut: Jangan sampai ada duplikasi email di sistem
             if (customerRepository.findByEmail(request.getEmail()).isPresent()) {
-                throw new IllegalArgumentException("Email sudah terdaftar di sistem!");
+                throw new IllegalStateException("Email sudah terdaftar di sistem.");
             }
 
             // 3. Rakit entitas Customer baru
@@ -87,7 +89,7 @@
 
             // 2. Jika mesin tidak melempar error (berarti lolos), ambil data user untuk response
             Customer customer = customerRepository.findByEmail(request.getEmail())
-                    .orElseThrow(() -> new IllegalArgumentException("User tidak ditemukan"));
+                    .orElseThrow(() -> new EntityNotFoundException("Akun tidak ditemukan."));
 
             // 3. Cetak Token JWT
             String token = tokenProvider.generateToken(authentication);
@@ -129,7 +131,7 @@
                     throw new BadCredentialsException("Akun admin tidak dapat masuk lewat Google");
                 }
                 if (Boolean.FALSE.equals(customer.getIsActive())) {
-                    throw new BadCredentialsException("Akun tidak aktif");
+                    throw new DisabledException("Akun Anda sedang nonaktif.");
                 }
             }
 

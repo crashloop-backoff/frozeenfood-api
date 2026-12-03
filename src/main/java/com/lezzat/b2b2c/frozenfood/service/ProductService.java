@@ -8,25 +8,20 @@ import com.lezzat.b2b2c.frozenfood.entity.ProductBatch;
 import com.lezzat.b2b2c.frozenfood.entity.TieringPrice;
 import com.lezzat.b2b2c.frozenfood.repository.ProductRepository;
 import com.lezzat.b2b2c.frozenfood.repository.TieringPriceRepository;
+import com.lezzat.b2b2c.frozenfood.service.core.ImageUploadHelper;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -66,8 +61,8 @@ public class ProductService {
         
         // 1. Validasi nama produk ganda (Cegah Duplikat)
         if (productRepository.existsByNamaProdukIgnoreCase(request.getNamaProduk())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, 
-                "Oops! Produk '" + request.getNamaProduk() + "' sepertinya sudah ada di daftar jualanmu nih. Mau edit produk yang sudah ada saja?");
+            throw new IllegalStateException(
+                    "Produk '" + request.getNamaProduk() + "' sudah terdaftar di katalog.");
         }
 
         // 2. Generate Custom ID Produk berdasarkan Kategori (Contoh: "NGT-001")
@@ -103,8 +98,8 @@ public class ProductService {
     @Transactional
     public AdminProductResponse createProductAdmin(ProductRequest request) {
         if (productRepository.existsByNamaProdukIgnoreCase(request.getNamaProduk())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Oops! Produk '" + request.getNamaProduk() + "' sepertinya sudah ada di daftar jualanmu nih. Mau edit produk yang sudah ada saja?");
+            throw new IllegalStateException(
+                    "Produk '" + request.getNamaProduk() + "' sudah terdaftar di katalog.");
         }
         String customId = generateProductId(request.getKategori());
         BigDecimal hargaEceran = request.getHargaEceran() != null ? request.getHargaEceran() : BigDecimal.ZERO;
@@ -262,40 +257,20 @@ public class ProductService {
 
     @Transactional
     public ProductCatalogResponse uploadProductImage(String idProduk, MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("File gambar tidak boleh kosong.");
-        }
-        String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/") || contentType.contains("svg")) {
-            throw new IllegalArgumentException("File harus berupa gambar raster (JPG, PNG, atau WEBP).");
-        }
         Product product = productRepository.findById(idProduk)
                 .orElseThrow(() -> new EntityNotFoundException("Produk tidak ditemukan dengan ID: " + idProduk));
-        try {
-            Path uploadPath = Paths.get(UPLOAD_DIR);
-            if (!Files.exists(uploadPath)) {
-                Files.createDirectories(uploadPath);
-            }
-            String originalFilename = file.getOriginalFilename();
-            String extension = (originalFilename != null && originalFilename.contains("."))
-                    ? originalFilename.substring(originalFilename.lastIndexOf("."))
-                    : ".jpg";
-            String fileName = product.getIdProduk() + "_" + System.currentTimeMillis() + extension;
-            Files.copy(file.getInputStream(), uploadPath.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
-            product.setGambar("/" + UPLOAD_DIR + fileName);
-            return mapToResponse(productRepository.save(product));
-        } catch (IOException e) {
-            throw new RuntimeException("Gagal menyimpan gambar produk: " + e.getMessage());
-        }
+        String storedPath = ImageUploadHelper.saveValidatedImage(file, UPLOAD_DIR);
+        product.setGambar(storedPath);
+        return mapToResponse(productRepository.save(product));
     }
 
     // === HELPER 1: GENERATOR CUSTOM ID PRODUK (NGT-001, BKS-001, dst) ===
-    private String generateProductId(String kategori) {
+    String generateProductId(String kategori) {
         String prefix;
         if (kategori == null || kategori.isBlank()) {
             prefix = "PRD";
         } else {
-            String cleanKategori = kategori.trim().toLowerCase();
+            String cleanKategori = kategori.trim().toLowerCase(Locale.ROOT);
             if (cleanKategori.contains("nugget")) {
                 prefix = "NGT";
             } else if (cleanKategori.contains("bakso")) {
@@ -306,11 +281,16 @@ public class ProductService {
                 prefix = "KTG";
             } else if (cleanKategori.contains("dimsum")) {
                 prefix = "DMS";
-            } else if (cleanKategori.length() >= 3) {
-                prefix = cleanKategori.substring(0, 3).toUpperCase();
             } else {
-                prefix = "PRD";
+                String alnumOnly = cleanKategori.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+                prefix = alnumOnly.length() >= 3 ? alnumOnly.substring(0, 3) : "PRD";
             }
+        }
+
+        // Defense-in-depth: pastikan prefix hanya mengandung karakter [A-Z0-9]
+        prefix = prefix.replaceAll("[^A-Z0-9]", "");
+        if (prefix.isEmpty()) {
+            prefix = "PRD";
         }
 
         Optional<Product> lastProductOpt = productRepository.findTopByIdProdukStartingWithOrderByIdProdukDesc(prefix + "-");
@@ -349,7 +329,7 @@ public class ProductService {
                     .filter(b -> b.getStokOnline() != null && b.getStokOnline() > 0)
                     .filter(b -> b.getTanggalExp() != null && !b.getTanggalExp().isBefore(today))
                     .sorted(Comparator.comparing(ProductBatch::getTanggalExp)
-                            .thenComparing(b -> b.getIdProdBatch() != null ? b.getIdProdBatch() : ""))
+                            .thenComparing(b -> b.getIdProdBatch() != null ? b.getIdProdBatch() : " "))
                     .toList();
 
             for (ProductBatch batch : activeBatches) {
