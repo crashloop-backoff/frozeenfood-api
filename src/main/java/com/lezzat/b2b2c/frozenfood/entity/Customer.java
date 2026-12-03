@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import org.hibernate.annotations.SQLDelete;
-import org.hibernate.annotations.SQLRestriction;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -28,7 +27,6 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 @SQLDelete(sql = "UPDATE customers SET deleted_at = CURRENT_TIMESTAMP WHERE id_user = ?")
-@SQLRestriction("deleted_at IS NULL")
 public class Customer {
 
     @Id

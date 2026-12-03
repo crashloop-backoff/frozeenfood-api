@@ -45,6 +45,10 @@ public class Product {
     @Column(name = "harga_beli", precision = 15, scale = 2)
     private BigDecimal hargaBeli = BigDecimal.ZERO;
 
+    // Harga modal per unit (NULL = belum diisi, hanya untuk laporan & form admin, tidak diekspos ke publik)
+    @Column(name = "harga_modal", precision = 14, scale = 2)
+    private BigDecimal hargaModal;
+
     @Builder.Default
     @Column(name = "keuntungan", precision = 15, scale = 2)
     private BigDecimal keuntungan = BigDecimal.ZERO;

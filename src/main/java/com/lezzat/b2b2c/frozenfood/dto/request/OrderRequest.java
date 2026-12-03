@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -13,14 +14,15 @@ import lombok.Data;
 @Data
 public class OrderRequest {
 
-    @Valid
     @NotEmpty(message = "Daftar pesanan tidak boleh kosong")
-    private List<ItemRequest> items;
+    private List<@NotNull(message = "Item pesanan tidak boleh null") @Valid ItemRequest> items;
+
+    private String catatan;
 
     @Data
     public static class ItemRequest {
 
-        @NotNull(message = "ID Produk tidak boleh kosong")
+        @NotBlank(message = "ID Produk tidak boleh kosong")
         @JsonAlias({"productId", "id_produk"})
         private String idProduk;
 

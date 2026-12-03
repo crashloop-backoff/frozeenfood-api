@@ -7,14 +7,17 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Payload checkout retail B2C.
+ * Field {@code idUser} dipertahankan opsional demi kompatibilitas payload lama,
+ * namun identitas pelanggan selalu diambil dari JWT {@code Authentication}.
+ */
 public record OrderB2CRequest(
 
-        @NotNull(message = "idUser (customer) wajib diisi")
         UUID idUser,
 
         @NotEmpty(message = "Minimal 1 item di keranjang")
-        @Valid
-        List<OrderItemRequest> items,
+        List<@NotNull(message = "Item pesanan tidak boleh null") @Valid OrderItemRequest> items,
 
         String catatan
 ) {

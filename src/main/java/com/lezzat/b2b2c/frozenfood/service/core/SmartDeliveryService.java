@@ -55,8 +55,28 @@ public class SmartDeliveryService {
         return maxRadiusKm;
     }
 
+    /** Memastikan koordinat berada dalam batas bumi yang sah: lat [-90, 90], lon [-180, 180]. */
+    public static boolean isValidCoordinate(Double lat, Double lon) {
+        return lat != null
+                && lon != null
+                && Double.isFinite(lat)
+                && Double.isFinite(lon)
+                && lat >= -90.0 && lat <= 90.0
+                && lon >= -180.0 && lon <= 180.0;
+    }
+
+    /** Melempar IllegalArgumentException bila koordinat tidak valid / wrap-around. */
+    public static void assertValidCoordinate(Double lat, Double lon) {
+        if (!isValidCoordinate(lat, lon)) {
+            throw new IllegalArgumentException(
+                    "Koordinat tujuan tidak valid (latitude harus -90..90 dan longitude harus -180..180): lat="
+                            + lat + ", lon=" + lon);
+        }
+    }
+
     /** Hybrid: coba rute asli dulu, gagal -> perkiraan. */
     public JarakHasil hitungJarak(double destLatitude, double destLongitude) {
+        assertValidCoordinate(destLatitude, destLongitude);
         return routeDistanceClient
                 .jarakKm(warehouseLatitude, warehouseLongitude, destLatitude, destLongitude)
                 .map(km -> new JarakHasil(km, "RUTE_ASLI"))
@@ -86,6 +106,7 @@ public class SmartDeliveryService {
      * Rumus: Haversine (garis lurus) x faktor koreksi jalan.
      */
     public BigDecimal hitungJarakKm(double destLatitude, double destLongitude) {
+        assertValidCoordinate(destLatitude, destLongitude);
         double jarakLurus = haversineKm(warehouseLatitude, warehouseLongitude, destLatitude, destLongitude);
         double perkiraanJarakJalan = jarakLurus * roadDistanceFactor;
         return BigDecimal.valueOf(perkiraanJarakJalan).setScale(2, RoundingMode.HALF_UP);

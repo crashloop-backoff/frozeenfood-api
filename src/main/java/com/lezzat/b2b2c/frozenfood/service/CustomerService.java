@@ -4,19 +4,19 @@ import com.lezzat.b2b2c.frozenfood.dto.request.CustomerUpdateRequest;
 import com.lezzat.b2b2c.frozenfood.dto.response.CustomerResponse;
 import com.lezzat.b2b2c.frozenfood.entity.Customer;
 import com.lezzat.b2b2c.frozenfood.repository.CustomerRepository;
+import com.lezzat.b2b2c.frozenfood.security.JwtTokenProvider;
+import com.lezzat.b2b2c.frozenfood.service.core.ImageUploadHelper;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -26,6 +26,7 @@ public class CustomerService {
 
     private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider jwtTokenProvider;
 
     private static final String UPLOAD_DIR = "uploads/profiles/";
 
@@ -36,7 +37,7 @@ public class CustomerService {
         if (role != null && !role.isBlank()) {
             customers = customerRepository.findByTipeAkunIgnoreCaseOrderByCreatedAtDesc(role);
         } else {
-            customers = customerRepository.findAll();
+            customers = customerRepository.findAllByDeletedAtIsNull();
         }
 
         return customers.stream()
@@ -71,7 +72,7 @@ public class CustomerService {
         }
         if (request.getEmail() != null && !request.getEmail().isBlank()) {
             if (customerRepository.existsByEmailAndIdUserNot(request.getEmail(), customer.getIdUser())) {
-                throw new RuntimeException("Email sudah digunakan oleh akun lain.");
+                throw new IllegalStateException("Email sudah digunakan oleh akun lain.");
             }
             customer.setEmail(request.getEmail());
         }
@@ -86,45 +87,27 @@ public class CustomerService {
         }
 
         customer.setUpdatedAt(LocalDateTime.now());
-        return mapToResponse(customerRepository.save(customer));
+        Customer saved = customerRepository.save(customer);
+
+        // Jika email berubah, terbitkan JWT baru agar sesi pelanggan tidak putus (401).
+        String refreshedToken = null;
+        if (saved.getEmail() != null && !saved.getEmail().equalsIgnoreCase(currentEmail)) {
+            String roleName = "ROLE_" + saved.getTipeAkun().trim().toUpperCase(Locale.ROOT);
+            refreshedToken = jwtTokenProvider.generateToken(saved.getEmail(), roleName);
+        }
+
+        return mapToResponse(saved, refreshedToken);
     }
 
     @Transactional
     public CustomerResponse uploadMyPhoto(String email, MultipartFile file) {
-        if (file == null || file.isEmpty()) {
-            throw new RuntimeException("File foto tidak boleh kosong.");
-        }
-
-        String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            throw new RuntimeException("File harus berupa gambar (JPG, PNG, atau WEBP).");
-        }
-
         Customer customer = findEntityByEmail(email);
+        String storedPath = ImageUploadHelper.saveValidatedImage(file, UPLOAD_DIR);
 
-        try {
-            Path uploadPath = Paths.get(UPLOAD_DIR);
-            if (!Files.exists(uploadPath)) {
-                Files.createDirectories(uploadPath);
-            }
+        customer.setFotoProfil(storedPath);
+        customer.setUpdatedAt(LocalDateTime.now());
 
-            String originalFilename = file.getOriginalFilename();
-            String extension = ".jpg";
-            if (originalFilename != null && originalFilename.contains(".")) {
-                extension = originalFilename.substring(originalFilename.lastIndexOf("."));
-            }
-
-            String fileName = customer.getIdUser() + "_" + System.currentTimeMillis() + extension;
-            Path filePath = uploadPath.resolve(fileName);
-            Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
-
-            customer.setFotoProfil("/" + UPLOAD_DIR + fileName);
-            customer.setUpdatedAt(LocalDateTime.now());
-
-            return mapToResponse(customerRepository.save(customer));
-        } catch (IOException e) {
-            throw new RuntimeException("Gagal menyimpan foto profil: " + e.getMessage());
-        }
+        return mapToResponse(customerRepository.save(customer));
     }
 
     @Transactional
@@ -134,20 +117,28 @@ public class CustomerService {
 
     @Transactional
     public void deleteCustomerById(UUID id) {
-        customerRepository.delete(findEntityById(id));
+        Customer target = findEntityById(id);
+        if ("ADMIN".equalsIgnoreCase(target.getTipeAkun())) {
+            throw new AccessDeniedException("Akun bertipe ADMIN tidak dapat dihapus melalui manajemen pelanggan.");
+        }
+        customerRepository.delete(target);
     }
 
     private Customer findEntityById(UUID id) {
-        return customerRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Pelanggan dengan ID " + id + " tidak ditemukan."));
+        return customerRepository.findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new EntityNotFoundException("Pelanggan dengan ID " + id + " tidak ditemukan."));
     }
 
     private Customer findEntityByEmail(String email) {
         return customerRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Akun dengan email " + email + " tidak ditemukan."));
+                .orElseThrow(() -> new EntityNotFoundException("Akun dengan email " + email + " tidak ditemukan."));
     }
 
     private CustomerResponse mapToResponse(Customer customer) {
+        return mapToResponse(customer, null);
+    }
+
+    private CustomerResponse mapToResponse(Customer customer, String token) {
         return CustomerResponse.builder()
                 .idUser(customer.getIdUser())
                 .nama(customer.getNama())
@@ -158,6 +149,7 @@ public class CustomerService {
                 .fotoProfil(customer.getFotoProfil())
                 .createdAt(customer.getCreatedAt())
                 .updatedAt(customer.getUpdatedAt())
+                .token(token)
                 .build();
     }
 }

@@ -1,10 +1,14 @@
     package com.lezzat.b2b2c.frozenfood.service;
 
+    import java.util.Locale;
+    import java.util.Set;
     import java.util.UUID;
 
     import org.springframework.security.authentication.AuthenticationManager;
     import org.springframework.security.authentication.BadCredentialsException;
+    import org.springframework.security.authentication.DisabledException;
     import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+    import jakarta.persistence.EntityNotFoundException;
     import org.springframework.security.core.Authentication;
     import org.springframework.security.core.userdetails.UserDetails;
     import org.springframework.security.core.userdetails.UserDetailsService;
@@ -39,12 +43,20 @@
 
         @Transactional
         public AuthResponse register(RegisterRequest request) {
-            // 1. Validasi Absolut: Jangan sampai ada duplikasi email di sistem
-            if (customerRepository.findByEmail(request.getEmail()).isPresent()) {
-                throw new IllegalArgumentException("Email sudah terdaftar di sistem!");
+            // 1. Validasi Absolut: Tolak registrasi mandiri selain B2C atau B2B
+            String normalizedTipeAkun = request.getTipeAkun() != null
+                    ? request.getTipeAkun().trim().toUpperCase(Locale.ROOT)
+                    : "";
+            if (!Set.of("B2C", "B2B").contains(normalizedTipeAkun)) {
+                throw new IllegalArgumentException("Tipe akun hanya boleh B2C atau B2B.");
             }
 
-            // 2. Rakit entitas Customer baru
+            // 2. Validasi Absolut: Jangan sampai ada duplikasi email di sistem
+            if (customerRepository.findByEmail(request.getEmail()).isPresent()) {
+                throw new IllegalStateException("Email sudah terdaftar di sistem.");
+            }
+
+            // 3. Rakit entitas Customer baru
             Customer customer = new Customer();
             customer.setNama(request.getNama());
             customer.setEmail(request.getEmail());
@@ -54,7 +66,7 @@
 
             customer.setNoTelp(request.getNoTelp());
             customer.setAlamat(request.getAlamat());
-            customer.setTipeAkun(request.getTipeAkun().trim().toUpperCase());
+            customer.setTipeAkun(normalizedTipeAkun);
             customer.setIsActive(true); // Akun baru langsung aktif
 
             // 3. Simpan ke database
@@ -77,7 +89,7 @@
 
             // 2. Jika mesin tidak melempar error (berarti lolos), ambil data user untuk response
             Customer customer = customerRepository.findByEmail(request.getEmail())
-                    .orElseThrow(() -> new IllegalArgumentException("User tidak ditemukan"));
+                    .orElseThrow(() -> new EntityNotFoundException("Akun tidak ditemukan."));
 
             // 3. Cetak Token JWT
             String token = tokenProvider.generateToken(authentication);
@@ -119,7 +131,7 @@
                     throw new BadCredentialsException("Akun admin tidak dapat masuk lewat Google");
                 }
                 if (Boolean.FALSE.equals(customer.getIsActive())) {
-                    throw new BadCredentialsException("Akun tidak aktif");
+                    throw new DisabledException("Akun Anda sedang nonaktif.");
                 }
             }
 

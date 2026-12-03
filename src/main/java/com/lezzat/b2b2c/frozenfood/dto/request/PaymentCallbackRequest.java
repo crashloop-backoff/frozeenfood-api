@@ -1,24 +1,40 @@
 package com.lezzat.b2b2c.frozenfood.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
 
-import java.math.BigDecimal;
-
-// Nama file ini eksplisit disebut di struktur direktori final DokPI.pdf.
-// ASUMSI bentuk payload: sesuaikan field begitu payment gateway asli
-// (mis. Midtrans/Xendit) sudah dipilih tim, karena tiap gateway punya
-// format callback/webhook yang beda-beda.
+/**
+ * Payload resmi HTTP Notification Webhook server-to-server dari Midtrans.
+ * Signature diverifikasi menggunakan SHA-512(order_id + status_code + gross_amount + server_key).
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record PaymentCallbackRequest(
 
-        @NotBlank(message = "gatewayRef wajib diisi")
-        String gatewayRef,
+        @JsonProperty("order_id")
+        @NotBlank(message = "order_id wajib diisi")
+        String orderId,
 
-        // Contoh nilai: LUNAS, GAGAL, EXPIRED
-        @NotBlank(message = "Status pembayaran dari gateway wajib diisi")
-        String status,
+        @JsonProperty("status_code")
+        @NotBlank(message = "status_code wajib diisi")
+        String statusCode,
 
-        // Nominal yang dikonfirmasi gateway — dicocokkan ke "jumlah" yang
-        // tersimpan sebagai validasi tambahan sebelum status diupdate.
-        BigDecimal jumlahDikonfirmasi
+        @JsonProperty("gross_amount")
+        @NotBlank(message = "gross_amount wajib diisi")
+        String grossAmount,
+
+        @JsonProperty("signature_key")
+        @NotBlank(message = "signature_key wajib diisi")
+        String signatureKey,
+
+        @JsonProperty("transaction_status")
+        @NotBlank(message = "transaction_status wajib diisi")
+        String transactionStatus,
+
+        @JsonProperty("fraud_status")
+        String fraudStatus,
+
+        @JsonProperty("payment_type")
+        String paymentType
 ) {
 }

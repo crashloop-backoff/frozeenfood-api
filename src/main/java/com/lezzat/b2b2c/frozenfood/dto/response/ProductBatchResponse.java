@@ -11,6 +11,19 @@ public record ProductBatchResponse(
         Integer stokOnline,
         LocalDate tanggalExp,
         BigDecimal hargaOverride,
-        BigDecimal diskon
+        BigDecimal diskon,
+        BigDecimal hargaModal
 ) {
+    public ProductBatchResponse(
+            String idProdBatch,
+            String productId,
+            String namaProduk,
+            Integer stokAwal,
+            Integer stokOnline,
+            LocalDate tanggalExp,
+            BigDecimal hargaOverride,
+            BigDecimal diskon
+    ) {
+        this(idProdBatch, productId, namaProduk, stokAwal, stokOnline, tanggalExp, hargaOverride, diskon, null);
+    }
 }

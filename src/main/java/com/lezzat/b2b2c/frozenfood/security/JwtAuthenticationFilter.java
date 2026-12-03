@@ -16,7 +16,9 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
@@ -32,36 +34,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         try {
             String jwt = getJwtFromRequest(request);
-            
-            // SENSOR 1: Apakah token masuk ke backend?
-            System.out.println("🚨 [SATPAM] Mencoba akses: " + request.getRequestURI());
-            System.out.println("🚨 [SATPAM] Token ditangkap: " + (jwt != null ? "ADA" : "KOSONG/CACAT"));
 
-            if (StringUtils.hasText(jwt)) {
-                // SENSOR 2: Apakah kriptografinya cocok?
-                boolean isValid = tokenProvider.validateToken(jwt);
-                System.out.println("🚨 [SATPAM] Status Kriptografi Token Valid: " + isValid);
+            if (StringUtils.hasText(jwt) && tokenProvider.validateToken(jwt)) {
+                String username = tokenProvider.getUsernameFromJWT(jwt);
+                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
 
-                if (isValid) {
-                    String username = tokenProvider.getUsernameFromJWT(jwt);
-                    System.out.println("🚨 [SATPAM] Email dari Token: " + username);
-
-                    // SENSOR 3: Apakah user masih ada di database?
-                    UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-                    System.out.println("🚨 [SATPAM] User DB Ditemukan! Otoritas: " + userDetails.getAuthorities());
-
+                if (userDetails.isEnabled()
+                        && userDetails.isAccountNonLocked()
+                        && userDetails.isAccountNonExpired()
+                        && userDetails.isCredentialsNonExpired()) {
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             userDetails, null, userDetails.getAuthorities());
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
                     SecurityContextHolder.getContext().setAuthentication(authentication);
-                    System.out.println("🚨 [SATPAM] BERHASIL! Pintu akses " + request.getRequestURI() + " dibuka!");
+                } else {
+                    log.debug("Akses JWT ditolak karena akun tidak aktif untuk path {}", request.getRequestURI());
+                    SecurityContextHolder.clearContext();
                 }
             }
         } catch (Exception ex) {
-            // SENSOR 4: Kalau meledak, tampilkan error aslinya!
-            System.out.println("🚨 [SATPAM] CRASH FATAL: " + ex.getMessage());
-            ex.printStackTrace();
+            log.debug("Autentikasi JWT gagal untuk path {}: {}", request.getRequestURI(), ex.getMessage());
+            SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);

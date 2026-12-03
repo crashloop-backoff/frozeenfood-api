@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -420,6 +421,91 @@ class DeliveryRoutePlannerTest {
                 EntityNotFoundException.class,
                 () -> planner.rencanakanRute(List.of(idHilang), SEKARANG));
         assertTrue(ex.getMessage().contains(idHilang.toString()));
+    }
+
+    @Test
+    void peringatanMunculSaatMuatanNolKarenaDataBeratDanVolumeProdukKosong() {
+        Product produkKosong = Product.builder()
+                .idProduk("PRD-KOSONG")
+                .namaProduk("Sosis Tanpa Dimensi")
+                .berat(BigDecimal.ZERO)
+                .volume(null)
+                .build();
+        ProductBatch batch = ProductBatch.builder()
+                .idProdBatch("B-KOSONG-01")
+                .product(produkKosong)
+                .build();
+        OrderItem item = OrderItem.builder()
+                .idOrderItem(UUID.randomUUID())
+                .productBatch(batch)
+                .quantity(2)
+                .build();
+        UUID idOrder = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        Order order = Order.builder()
+                .idOrder(idOrder)
+                .items(List.of(item))
+                .build();
+        Delivery d = Delivery.builder()
+                .idDelivery(UUID.randomUUID())
+                .order(order)
+                .alamatTujuan("Jl. Kaliurang KM 5")
+                .latitudeTujuan(-7.76)
+                .longitudeTujuan(110.38)
+                .pelaksana("MOTOR_TOKO")
+                .statusDelivery(DeliveryStatusMachine.MENUNGGU_PICKUP)
+                .build();
+
+        List<UUID> ids = List.of(d.getIdDelivery());
+        when(deliveryRepository.findAllById(ids)).thenReturn(List.of(d));
+        when(routeDistanceClient.trip(anyList())).thenReturn(Optional.of(new TripHasil(
+                List.of(0, 1),
+                List.of(new TripLeg(2000, 0), new TripLeg(2000, 0)),
+                new GeoJsonLineString("LineString", List.of(List.of(110.37, -7.75), List.of(110.38, -7.76)))
+        )));
+
+        DeliveryRouteResponse res = planner.rencanakanRute(ids, SEKARANG);
+
+        String expectedWarning = "Data berat/volume produk kosong untuk pesanan #" + idOrder
+                + "; batas kapasitas tidak dapat divalidasi.";
+        assertTrue(res.peringatan().contains(expectedWarning),
+                "Seharusnya memuat peringatan data produk kosong, aktual: " + res.peringatan());
+    }
+
+    @Test
+    void fungsiMurniEstimasiDanBatasRantaiDinginKonsistenDenganPlanner() {
+        assertEquals(5, DeliveryRoutePlanner.hitungMenitPerjalanan(new BigDecimal("2.00"), 25));
+        assertEquals(12, DeliveryRoutePlanner.hitungMenitPerjalanan(new BigDecimal("5.00"), 25));
+
+        Instant berangkat = ZonedDateTime.of(2026, 11, 26, 10, 0, 0, 0, WIB).toInstant();
+        UUID id1 = UUID.randomUUID();
+        UUID id2 = UUID.randomUUID();
+
+        List<DeliveryRoutePlanner.EstimasiStop> awal = DeliveryRoutePlanner.hitungEstimasiDariBerangkat(
+                berangkat,
+                List.of(
+                        new DeliveryRoutePlanner.InputEstimasiStop(id1, 1, new BigDecimal("2.00"), null),
+                        new DeliveryRoutePlanner.InputEstimasiStop(id2, 2, new BigDecimal("5.00"), null)
+                ),
+                25,
+                5
+        );
+        assertEquals(2, awal.size());
+        assertEquals(berangkat.plusSeconds(5 * 60), awal.get(0).estimasiTiba());
+        // Stop 2 = 5 (ruas1) + 5 (stop) + 12 (ruas2) = 22 menit dari berangkat
+        assertEquals(berangkat.plusSeconds(22 * 60), awal.get(1).estimasiTiba());
+
+        // Re-estimasi stop 2 jika stop 1 selesai tepat waktu (10:05) -> tetap 10:22
+        List<DeliveryRoutePlanner.EstimasiStop> ulang = DeliveryRoutePlanner.hitungUlangEstimasiStopTersisa(
+                berangkat.plusSeconds(5 * 60),
+                List.of(new DeliveryRoutePlanner.InputEstimasiStop(id2, 2, new BigDecimal("5.00"), 12)),
+                25,
+                5
+        );
+        assertEquals(awal.get(1).estimasiTiba(), ulang.get(0).estimasiTiba());
+
+        // Batas rantai dingin: tepat 60 menit aman, 61 menit melanggar
+        assertFalse(DeliveryRoutePlanner.melebihiBatasRantaiDingin(berangkat, berangkat.plusSeconds(60 * 60), 60));
+        assertTrue(DeliveryRoutePlanner.melebihiBatasRantaiDingin(berangkat, berangkat.plusSeconds(61 * 60), 60));
     }
 
     private Delivery buatDelivery(String alamat, Double lat, Double lon, double beratKg, double volumeLiter) {

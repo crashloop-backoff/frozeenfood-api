@@ -1,6 +1,7 @@
 package com.lezzat.b2b2c.frozenfood.entity;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import org.hibernate.annotations.SQLDelete;
@@ -34,6 +35,8 @@ import lombok.Setter;
 @SQLRestriction("deleted_at IS NULL")
 public class ExpiryAlert {
 
+    private static final ZoneId JAKARTA_ZONE = ZoneId.of("Asia/Jakarta");
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id_alert", updatable = false, nullable = false)
@@ -44,7 +47,10 @@ public class ExpiryAlert {
     @JoinColumn(name = "id_prod_batch", nullable = false)
     private ProductBatch productBatch;
 
-    @Column(name = "pesan", nullable = false)
+    @Column(name = "alert_level", length = 20)
+    private String alertLevel;
+
+    @Column(name = "pesan", columnDefinition = "TEXT", nullable = false)
     private String pesan;
 
     @Column(name = "is_resolved", nullable = false)
@@ -61,13 +67,19 @@ public class ExpiryAlert {
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
-        this.updatedAt = LocalDateTime.now();
-        this.isResolved = false; // Default: Peringatan belum ditangani
+        LocalDateTime now = LocalDateTime.now(JAKARTA_ZONE);
+        this.createdAt = now;
+        this.updatedAt = now;
+        if (this.isResolved == null) {
+            this.isResolved = false; // Default: Peringatan belum ditangani
+        }
+        if (this.alertLevel == null || this.alertLevel.isBlank()) {
+            this.alertLevel = "NEAR_EXPIRY";
+        }
     }
 
     @PreUpdate
     protected void onUpdate() {
-        this.updatedAt = LocalDateTime.now();
+        this.updatedAt = LocalDateTime.now(JAKARTA_ZONE);
     }
 }

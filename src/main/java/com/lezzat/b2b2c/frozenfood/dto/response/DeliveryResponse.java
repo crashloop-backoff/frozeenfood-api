@@ -20,6 +20,29 @@ public record DeliveryResponse(
         String namaPengantar,
         String alasanKeputusan,
         Double latitudeTujuan,
-        Double longitudeTujuan
+        Double longitudeTujuan,
+        String alasanMode
 ) {
+    public DeliveryResponse(
+            UUID idDelivery,
+            UUID idOrder,
+            String alamatTujuan,
+            Float jarak,
+            String metodeDeliv,
+            String statusDelivery,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt,
+            String pelaksana,
+            BigDecimal ongkir,
+            String sumberJarak,
+            LocalDateTime estimasiTiba,
+            String namaPengantar,
+            String alasanKeputusan,
+            Double latitudeTujuan,
+            Double longitudeTujuan
+    ) {
+        this(idDelivery, idOrder, alamatTujuan, jarak, metodeDeliv, statusDelivery, createdAt, updatedAt,
+                pelaksana, ongkir, sumberJarak, estimasiTiba, namaPengantar, alasanKeputusan,
+                latitudeTujuan, longitudeTujuan, null);
+    }
 }

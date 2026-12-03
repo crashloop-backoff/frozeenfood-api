@@ -5,6 +5,7 @@ import com.lezzat.b2b2c.frozenfood.dto.response.CustomerResponse;
 import com.lezzat.b2b2c.frozenfood.service.CustomerService;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -61,6 +62,7 @@ public class CustomerController {
 
     // [Lihat Daftar Pelanggan] - Admin melihat seluruh daftar pelanggan & filter B2B/B2C
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<CustomerResponse>> getAllCustomers(
             @RequestParam(required = false) String role,
             @RequestParam(required = false) String search) {
@@ -69,12 +71,14 @@ public class CustomerController {
 
     // [Lihat Akun Pelanggan] - Admin melihat detail spesifik 1 pelanggan via ID
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<CustomerResponse> getCustomerById(@PathVariable UUID id) {
         return ResponseEntity.ok(customerService.getCustomerById(id));
     }
 
     // [Hapus Akun Pelanggan] - Admin menghapus/memblokir akun pelanggan via ID (Soft Delete)
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<String> deleteCustomerById(@PathVariable UUID id) {
         customerService.deleteCustomerById(id);
         return ResponseEntity.ok("Akun pelanggan berhasil dihapus.");

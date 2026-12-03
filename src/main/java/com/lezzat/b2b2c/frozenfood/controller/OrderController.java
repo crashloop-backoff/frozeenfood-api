@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +42,7 @@ public class OrderController {
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<OrderResponse>> getAllOrders(
             @RequestParam(required = false) String tipeOrder,
             @RequestParam(required = false) String status) {
@@ -47,11 +50,14 @@ public class OrderController {
     }
 
     @GetMapping("/{idOrder}")
-    public ResponseEntity<OrderResponse> getOrderById(@PathVariable UUID idOrder) {
-        return ResponseEntity.ok(orderService.getOrderById(idOrder));
+    public ResponseEntity<OrderResponse> getOrderById(
+            @PathVariable UUID idOrder,
+            Authentication authentication) {
+        return ResponseEntity.ok(orderService.getOrderById(idOrder, authentication));
     }
 
     @PatchMapping("/{idOrder}/status")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<OrderResponse> updateOrderStatus(
             @PathVariable UUID idOrder,
             @RequestParam String status) {

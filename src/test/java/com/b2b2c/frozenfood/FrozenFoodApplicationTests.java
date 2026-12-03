@@ -70,18 +70,42 @@ class FrozenFoodApplicationTests {
 
         ExpiryAlertRepository alertRepo = mock(ExpiryAlertRepository.class);
         when(batchRepo.findBatchesExpiringBefore(any())).thenReturn(List.of(clearanceBatch));
-        when(alertRepo.findFirstByProductBatchAndIsResolvedFalseOrderByCreatedAtDesc(clearanceBatch)).thenReturn(Optional.empty());
+        when(alertRepo.existsByProductBatchAndAlertLevel(clearanceBatch, ExpiryAlertScheduler.LEVEL_CLEARANCE))
+                .thenReturn(false);
 
         new ExpiryAlertScheduler(batchRepo, alertRepo).scanAndGenerateExpiryAlerts();
         assertEquals(new BigDecimal("50.00"), clearanceBatch.getDiskon());
 
         PaymentRepository paymentRepo = mock(PaymentRepository.class);
         OrderRepository orderRepo = mock(OrderRepository.class);
+        com.lezzat.b2b2c.frozenfood.repository.DeliveryRepository deliveryRepo =
+                mock(com.lezzat.b2b2c.frozenfood.repository.DeliveryRepository.class);
+        String testKey = "SB-Mid-server-smoke-test-key";
+        com.lezzat.b2b2c.frozenfood.service.core.MidtransClient midtransClient =
+                new com.lezzat.b2b2c.frozenfood.service.core.MidtransClient(testKey, false, "", "", 5000);
         Order order = Order.builder().idOrder(UUID.randomUUID()).status("MENUNGGU_PEMBAYARAN").build();
-        Payment payment = Payment.builder().idPayment(UUID.randomUUID()).order(order).gatewayRef("MOCK-1").status("PENDING").build();
-        when(paymentRepo.findByGatewayRef("MOCK-1")).thenReturn(Optional.of(payment));
+        Payment payment = Payment.builder()
+                .idPayment(UUID.randomUUID())
+                .order(order)
+                .gatewayRef("MOCK-1")
+                .midtransOrderId("LZZ-SMOKE-1")
+                .jumlah(new BigDecimal("40000.00"))
+                .status("PENDING")
+                .build();
+        when(paymentRepo.findByMidtransOrderIdForUpdate("LZZ-SMOKE-1")).thenReturn(Optional.of(payment));
+        when(orderRepo.findByIdForUpdate(order.getIdOrder())).thenReturn(Optional.of(order));
 
-        new PaymentService(paymentRepo, orderRepo).handleCallback(new PaymentCallbackRequest("MOCK-1", "LUNAS", BigDecimal.ZERO));
+        String validSig = com.lezzat.b2b2c.frozenfood.service.core.MidtransClient
+                .computeSignatureHex("LZZ-SMOKE-1", "200", "40000.00", testKey);
+        new PaymentService(
+                paymentRepo,
+                orderRepo,
+                deliveryRepo,
+                new com.lezzat.b2b2c.frozenfood.service.core.FefoInventoryService(batchRepo),
+                new com.lezzat.b2b2c.frozenfood.security.AccessControlHelper(),
+                midtransClient,
+                java.time.Clock.system(java.time.ZoneId.of("Asia/Jakarta")))
+                .handleCallback(new PaymentCallbackRequest("LZZ-SMOKE-1", "200", "40000.00", validSig, "settlement", "accept", "qris"));
         assertEquals("DIBAYAR", order.getStatus());
     }
 }

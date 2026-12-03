@@ -6,6 +6,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,8 +25,10 @@ public class NotaController {
     private final NotaPdfService notaPdfService;
 
     @GetMapping(value = "/{idOrder}/nota", produces = MediaType.APPLICATION_PDF_VALUE)
-    public ResponseEntity<byte[]> downloadNota(@PathVariable UUID idOrder) {
-        byte[] pdfBytes = notaPdfService.generateNotaPdf(idOrder);
+    public ResponseEntity<byte[]> downloadNota(
+            @PathVariable UUID idOrder,
+            Authentication authentication) {
+        byte[] pdfBytes = notaPdfService.generateNotaPdf(idOrder, authentication);
 
         ContentDisposition contentDisposition = ContentDisposition.attachment()
                 .filename("nota-" + idOrder + ".pdf")

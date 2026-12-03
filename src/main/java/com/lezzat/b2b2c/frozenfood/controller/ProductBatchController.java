@@ -4,9 +4,11 @@ import com.lezzat.b2b2c.frozenfood.dto.request.ProductBatchRequest;
 import com.lezzat.b2b2c.frozenfood.dto.response.ProductBatchResponse;
 import com.lezzat.b2b2c.frozenfood.service.ProductBatchService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/inventory/batches")
 @RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
 public class ProductBatchController {
 
     private final ProductBatchService productBatchService;
@@ -49,8 +52,20 @@ public class ProductBatchController {
             Integer stokOnline,
             java.time.LocalDate tanggalExp,
             java.math.BigDecimal hargaOverride,
-            java.math.BigDecimal diskon
-    ) {}
+            java.math.BigDecimal diskon,
+            @PositiveOrZero(message = "Harga modal batch harus bernilai 0 atau positif")
+            java.math.BigDecimal hargaModal
+    ) {
+        public BatchUpdateRequest(
+                Integer stokAwal,
+                Integer stokOnline,
+                java.time.LocalDate tanggalExp,
+                java.math.BigDecimal hargaOverride,
+                java.math.BigDecimal diskon
+        ) {
+            this(stokAwal, stokOnline, tanggalExp, hargaOverride, diskon, null);
+        }
+    }
 
     @PatchMapping("/{idProdBatch}/pricing")
     public ResponseEntity<ProductBatchResponse> updateBatchPricing(
@@ -63,7 +78,7 @@ public class ProductBatchController {
     @PutMapping("/{idProdBatch}")
     public ResponseEntity<ProductBatchResponse> updateBatch(
             @PathVariable String idProdBatch,
-            @RequestBody BatchUpdateRequest request) {
+            @Valid @RequestBody BatchUpdateRequest request) {
         return ResponseEntity.ok(productBatchService.updateBatch(idProdBatch, request));
     }
 
