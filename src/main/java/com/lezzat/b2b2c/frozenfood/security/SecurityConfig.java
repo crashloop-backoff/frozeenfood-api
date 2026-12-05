@@ -1,5 +1,6 @@
 package com.lezzat.b2b2c.frozenfood.security;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
@@ -7,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -24,6 +26,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 @Configuration
 @EnableWebSecurity
@@ -74,6 +78,8 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
                 .cors(Customizer.withDefaults())
+                // Pastikan header keamanan termasuk X-Content-Type-Options: nosniff selalu aktif (termasuk /uploads/**)
+                .headers(headers -> headers.contentTypeOptions(Customizer.withDefaults()))
                 // MATIKAN CSRF: API kita menggunakan token JWT murni, bukan session berbasis browser
                 .csrf(AbstractHttpConfigurer::disable)
                 // Aturan Rute (Routing Rules)
@@ -82,16 +88,57 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // Zona Publik: Siapapun boleh masuk (Login, Register)
                 .requestMatchers("/api/auth/**").permitAll()
-                // Zona Khusus: Hanya boleh diakses oleh Bony (Gudang/Admin)
+                // Zona Khusus: Hanya boleh diakses oleh Admin
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/chats/admin", "/api/chats/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/customers/me", "/api/customers/me/**").authenticated()
+                .requestMatchers("/api/customers", "/api/customers/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/orders").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/orders/checkout", "/api/orders/retail").hasAnyRole("B2C", "B2B")
+                .requestMatchers(HttpMethod.GET, "/api/deliveries").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/deliveries/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/deliveries/rute").hasRole("ADMIN")
-                // Zona Hibrid: B2B dan B2C bisa melihat katalog produk (GET)
-                .requestMatchers("/api/products/**").permitAll()
-                .requestMatchers("/api/payments/callback").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/deliveries/rencana-otomatis").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/deliveries/rencana-otomatis/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/deliveries/rencana-otomatis/simulasi").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/deliveries/trips").hasRole("ADMIN")
+                .requestMatchers("/api/deliveries/trips/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/deliveries/*/selesai").hasRole("ADMIN")
+                .requestMatchers("/api/deliveries/kalibrasi").hasRole("ADMIN")
+                .requestMatchers("/api/deliveries/kalibrasi/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/deliveries/metrik").hasRole("ADMIN")
+                .requestMatchers("/api/reports/**").hasRole("ADMIN")
+                .requestMatchers("/api/inventory", "/api/inventory/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/deliveries/slot").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/deliveries/*/tracking").authenticated()
+                // Zona Hibrid: Katalog produk hanya GET yang publik; mutasi produk wajib ADMIN
+                .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**").permitAll()
+                .requestMatchers("/api/products/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/payments/callback").permitAll()
                 .requestMatchers("/uploads/**").permitAll()
                 .requestMatchers("/error").permitAll()
                 // Default Hukum Sapu Jagat: Sisa endpoint lainnya WAJIB bawa Token JWT
                 .anyRequest().authenticated()
+                )
+                // Bedakan 401 (belum login / token expired) dengan 403 (role tidak mencukupi)
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            response.getWriter().write(
+                                    "{\"status\":401,\"message\":\"Sesi Anda tidak valid atau telah berakhir. Silakan masuk kembali.\"}"
+                            );
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            response.getWriter().write(
+                                    "{\"status\":403,\"message\":\"Anda tidak memiliki izin untuk mengakses sumber daya ini.\"}"
+                            );
+                        })
                 )
                 // MATIKAN SESSION: Arsitektur REST API murni tidak mengingat state (Stateless)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

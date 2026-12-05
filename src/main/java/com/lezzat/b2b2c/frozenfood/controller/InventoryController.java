@@ -2,6 +2,7 @@ package com.lezzat.b2b2c.frozenfood.controller;
 
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,6 +18,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/inventory")
+@PreAuthorize("hasRole('ADMIN')")
 public class InventoryController {
 
     private final FefoInventoryService fefoInventoryService;

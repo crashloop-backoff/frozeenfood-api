@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,8 +24,10 @@ public class OrderB2CController {
     private final OrderB2CService orderB2CService;
 
     @PostMapping
-    public ResponseEntity<OrderResponse> create(@Valid @RequestBody OrderB2CRequest request) {
-        OrderResponse response = orderB2CService.createRetailOrder(request);
+    public ResponseEntity<OrderResponse> create(
+            @Valid @RequestBody OrderB2CRequest request,
+            Authentication authentication) {
+        OrderResponse response = orderB2CService.createRetailOrder(request, authentication);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }

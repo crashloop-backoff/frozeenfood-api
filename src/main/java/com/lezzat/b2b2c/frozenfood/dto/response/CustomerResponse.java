@@ -1,5 +1,6 @@
 package com.lezzat.b2b2c.frozenfood.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.Data;
 
@@ -18,4 +19,11 @@ public class CustomerResponse {
     private String fotoProfil;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    /**
+     * Token JWT baru yang diterbitkan otomatis saat pengguna mengubah email
+     * melalui PUT /api/customers/me agar sesi tidak terputus (401).
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String token;
 }

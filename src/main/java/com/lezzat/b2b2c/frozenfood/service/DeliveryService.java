@@ -12,13 +12,16 @@ import com.lezzat.b2b2c.frozenfood.exception.DuplicateDeliveryException;
 import com.lezzat.b2b2c.frozenfood.exception.InvalidDeliveryStatusException;
 import com.lezzat.b2b2c.frozenfood.repository.DeliveryRepository;
 import com.lezzat.b2b2c.frozenfood.repository.OrderRepository;
+import com.lezzat.b2b2c.frozenfood.repository.PaymentRepository;
 import com.lezzat.b2b2c.frozenfood.repository.ProductRepository;
+import com.lezzat.b2b2c.frozenfood.security.AccessControlHelper;
 import com.lezzat.b2b2c.frozenfood.service.core.DeliveryPlanner;
 import com.lezzat.b2b2c.frozenfood.service.core.DeliveryProperties;
 import com.lezzat.b2b2c.frozenfood.service.core.DeliveryStatusMachine;
 import com.lezzat.b2b2c.frozenfood.service.core.MuatanCalculator.ItemMuatan;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,9 +45,12 @@ public class DeliveryService {
 
     private final DeliveryRepository deliveryRepository;
     private final OrderRepository orderRepository;
+    private final PaymentRepository paymentRepository;
     private final ProductRepository productRepository;
     private final DeliveryPlanner planner;
     private final DeliveryProperties props;
+    private final DeliverySlotService deliverySlotService;
+    private final AccessControlHelper accessControlHelper;
 
     private ZonedDateTime sekarang() {
         return ZonedDateTime.now(ZoneId.of(props.getSchedule().getZone()));
@@ -52,10 +58,12 @@ public class DeliveryService {
 
     /** Pratinjau: tidak menyimpan apa pun. */
     @Transactional(readOnly = true)
-    public DeliveryEstimateResponse estimate(DeliveryEstimateRequest req) {
+    public DeliveryEstimateResponse estimate(DeliveryEstimateRequest req, Authentication authentication) {
         List<ItemMuatan> items;
         if (req.idOrder() != null) {
-            items = itemsDariOrder(findOrder(req.idOrder()));
+            Order order = findOrder(req.idOrder());
+            accessControlHelper.assertOrderOwnerOrAdmin(order, authentication);
+            items = itemsDariOrder(order);
         } else {
             items = new ArrayList<>();
             if (req.items() != null) {
@@ -71,17 +79,24 @@ public class DeliveryService {
     }
 
     @Transactional
-    public DeliveryResponse createDelivery(DeliveryRequest request) {
+    public DeliveryResponse createDelivery(DeliveryRequest request, Authentication authentication) {
         Order order = findOrder(request.idOrder());
+        accessControlHelper.assertOrderOwnerOrAdmin(order, authentication);
         if (deliveryRepository.findByOrder_IdOrder(request.idOrder()).isPresent()) {
             throw new DuplicateDeliveryException("Order " + request.idOrder() + " sudah memiliki pengiriman");
         }
+        assertOrderHasNoPayment(order.getIdOrder(),
+                "Pengiriman tidak dapat dibuat karena pembayaran untuk pesanan ini sudah dibuat.");
+
+        DeliverySlotService.SlotTervalidasi slot = deliverySlotService.validasiSlotCheckout(
+                request.slotMulai(), request.slotSelesai());
 
         DeliveryEstimateResponse plan = planner.rencanakan(
                 request.latitudeTujuan(), request.longitudeTujuan(), itemsDariOrder(order), sekarang());
 
         boolean pihakKetiga = plan.perluKonfirmasiAdmin();
         String metode = pihakKetiga ? "PIHAK_KETIGA" : (plan.jadwalHariIni() ? "SAMEDAY" : "TERJADWAL");
+        String alasanMode = (plan.alasan() != null && !plan.alasan().isEmpty()) ? plan.alasan().get(0) : null;
         LocalDateTime now = LocalDateTime.now();
 
         Delivery delivery = Delivery.builder()
@@ -96,8 +111,11 @@ public class DeliveryService {
                 .sumberJarak(plan.sumberJarak())
                 .estimasiTiba(plan.estimasiTiba())
                 .alasanKeputusan(String.join("; ", plan.alasan()))
+                .alasanMode(alasanMode)
                 .latitudeTujuan(request.latitudeTujuan())
                 .longitudeTujuan(request.longitudeTujuan())
+                .slotMulai(slot != null ? slot.slotMulai() : null)
+                .slotSelesai(slot != null ? slot.slotSelesai() : null)
                 .updatedAt(now)
                 .build();
         Delivery saved = deliveryRepository.save(delivery);
@@ -124,12 +142,16 @@ public class DeliveryService {
     }
 
     @Transactional(readOnly = true)
-    public DeliveryResponse getById(UUID idDelivery) {
-        return toResponse(findOrThrow(idDelivery));
+    public DeliveryResponse getById(UUID idDelivery, Authentication authentication) {
+        Delivery delivery = findOrThrow(idDelivery);
+        accessControlHelper.assertOrderOwnerOrAdmin(delivery.getOrder(), authentication);
+        return toResponse(delivery);
     }
 
     @Transactional(readOnly = true)
-    public DeliveryResponse getByOrderId(UUID idOrder) {
+    public DeliveryResponse getByOrderId(UUID idOrder, Authentication authentication) {
+        Order order = findOrder(idOrder);
+        accessControlHelper.assertOrderOwnerOrAdmin(order, authentication);
         return toResponse(deliveryRepository.findByOrder_IdOrder(idOrder)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Delivery untuk order " + idOrder + " tidak ditemukan")));
@@ -153,7 +175,14 @@ public class DeliveryService {
             if ("TERKIRIM".equals(target)) {
                 order.setStatus("SELESAI");
                 orderRepository.save(order);
-            } else if ("DISIAPKAN".equals(target) || "DALAM_PERJALANAN".equals(target)) {
+            } else if ("DALAM_PERJALANAN".equals(target)) {
+                if ("DIBAYAR".equalsIgnoreCase(order.getStatus())
+                        || "LUNAS".equalsIgnoreCase(order.getStatus())
+                        || "DIPROSES".equalsIgnoreCase(order.getStatus())) {
+                    order.setStatus("DIKIRIM");
+                    orderRepository.save(order);
+                }
+            } else if ("DISIAPKAN".equals(target)) {
                 if ("DIBAYAR".equalsIgnoreCase(order.getStatus()) || "LUNAS".equalsIgnoreCase(order.getStatus())) {
                     order.setStatus("DIPROSES");
                     orderRepository.save(order);
@@ -174,12 +203,26 @@ public class DeliveryService {
                     "Konfirmasi admin hanya untuk pengiriman berstatus MENUNGGU_KONFIRMASI_ADMIN (saat ini: "
                             + d.getStatusDelivery() + ")");
         }
+        Order order = d.getOrder();
+        if (order != null && order.getIdOrder() != null) {
+            order = orderRepository.findByIdForUpdate(order.getIdOrder()).orElse(order);
+            assertOrderHasNoPayment(order.getIdOrder(),
+                    "Ongkos kirim tidak dapat diubah karena pembayaran untuk pesanan ini sudah dibuat atau sudah lunas.");
+        }
         d.setOngkir(req.ongkir().setScale(2, java.math.RoundingMode.HALF_UP));
         d.setNamaPengantar(req.namaPengantar().trim());
         d.setStatusDelivery(DeliveryStatusMachine.MENUNGGU_PICKUP);
         d.setUpdatedAt(LocalDateTime.now());
-        syncOrderOngkir(d.getOrder(), d.getOngkir());
+        if (order != null) {
+            syncOrderOngkir(order, d.getOngkir());
+        }
         return toResponse(d);
+    }
+
+    private void assertOrderHasNoPayment(UUID idOrder, String message) {
+        if (paymentRepository != null && !paymentRepository.findByOrder_IdOrder(idOrder).isEmpty()) {
+            throw new IllegalStateException(message);
+        }
     }
 
     @Transactional
@@ -227,6 +270,6 @@ public class DeliveryService {
                 d.getJarak(), d.getMetodeDeliv(), d.getStatusDelivery(), d.getCreatedAt(), d.getUpdatedAt(),
                 d.getPelaksana(), d.getOngkir(), d.getSumberJarak(), d.getEstimasiTiba(),
                 d.getNamaPengantar(), d.getAlasanKeputusan(),
-                d.getLatitudeTujuan(), d.getLongitudeTujuan());
+                d.getLatitudeTujuan(), d.getLongitudeTujuan(), d.getAlasanMode());
     }
 }

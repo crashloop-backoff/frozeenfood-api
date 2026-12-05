@@ -14,6 +14,7 @@ public record PaymentResponse(
         LocalDateTime paidAt,
         LocalDateTime expiredAt,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String midtransOrderId
 ) {
 }

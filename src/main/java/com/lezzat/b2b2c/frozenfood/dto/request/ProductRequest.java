@@ -22,6 +22,9 @@ public class ProductRequest {
     @PositiveOrZero(message = "Harga beli harus bernilai 0 atau positif")
     private BigDecimal hargaBeli = BigDecimal.ZERO;
 
+    @PositiveOrZero(message = "Harga modal harus bernilai 0 atau positif")
+    private BigDecimal hargaModal;
+
     private BigDecimal berat;
     private BigDecimal volume;
     private String gambar;

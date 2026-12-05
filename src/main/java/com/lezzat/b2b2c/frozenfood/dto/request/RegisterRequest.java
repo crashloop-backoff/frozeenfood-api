@@ -2,6 +2,7 @@ package com.lezzat.b2b2c.frozenfood.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -26,5 +27,6 @@ public class RegisterRequest {
     private String alamat;
 
     @NotBlank(message = "Tipe akun wajib diisi (B2C atau B2B)")
+    @Pattern(regexp = "^(?i)(B2C|B2B)$", message = "Tipe akun hanya boleh B2C atau B2B")
     private String tipeAkun;
 }

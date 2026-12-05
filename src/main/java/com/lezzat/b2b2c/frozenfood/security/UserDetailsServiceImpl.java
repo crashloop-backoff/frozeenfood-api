@@ -33,11 +33,12 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         String roleName = "ROLE_" + customer.getTipeAkun().toUpperCase();
         Set<GrantedAuthority> authorities = Collections.singleton(new SimpleGrantedAuthority(roleName));
 
-        // 3. Cetak dan serahkan profil standar yang bisa dibaca oleh mesin Spring Security
-        return new User(
-                customer.getEmail(),
-                customer.getPassword(), // Password asli (sudah di-hash di DB) untuk komparasi saat login
-                authorities
-        );
+        // 3. Cetak dan serahkan profil standar dengan status aktif akun
+        boolean isActive = Boolean.TRUE.equals(customer.getIsActive());
+        return User.withUsername(customer.getEmail())
+                .password(customer.getPassword())
+                .authorities(authorities)
+                .disabled(!isActive)
+                .build();
     }
 }
