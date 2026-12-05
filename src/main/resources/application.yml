@@ -83,8 +83,7 @@ lezzat:
       slot-delay-tolerance-minutes: 0
     # Profil kecepatan per jam default (dapat diubah, bukan hasil pengukuran)
     speed-profile:
-      - { dari-jam: 7, sampai-jam: 9, kecepatan-kmh: 35
-       }
+      - { dari-jam: 7, sampai-jam: 9, kecepatan-kmh: 35 }
       - { dari-jam: 16, sampai-jam: 19, kecepatan-kmh: 25 }
     calibration:
       enabled: true
