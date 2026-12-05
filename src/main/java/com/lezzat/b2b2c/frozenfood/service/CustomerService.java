@@ -8,16 +8,19 @@ import com.lezzat.b2b2c.frozenfood.security.JwtTokenProvider;
 import com.lezzat.b2b2c.frozenfood.service.core.ImageUploadHelper;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -29,6 +32,8 @@ public class CustomerService {
     private final JwtTokenProvider jwtTokenProvider;
 
     private static final String UPLOAD_DIR = "uploads/profiles/";
+    private static final Pattern INDONESIAN_PHONE_PATTERN =
+            Pattern.compile(CustomerUpdateRequest.INDONESIAN_PHONE_REGEX);
 
     @Transactional(readOnly = true)
     public List<CustomerResponse> getAllCustomers(String role, String search) {
@@ -65,6 +70,11 @@ public class CustomerService {
 
     @Transactional
     public CustomerResponse updateMyProfile(String currentEmail, CustomerUpdateRequest request) {
+        String normalizedNoTelp = null;
+        if (request.getNoTelp() != null) {
+            normalizedNoTelp = normalizeAndValidatePhone(request.getNoTelp());
+        }
+
         Customer customer = findEntityByEmail(currentEmail);
 
         if (request.getNama() != null && !request.getNama().isBlank()) {
@@ -76,8 +86,8 @@ public class CustomerService {
             }
             customer.setEmail(request.getEmail());
         }
-        if (request.getNoTelp() != null) {
-            customer.setNoTelp(request.getNoTelp());
+        if (normalizedNoTelp != null) {
+            customer.setNoTelp(normalizedNoTelp);
         }
         if (request.getAlamat() != null) {
             customer.setAlamat(request.getAlamat());
@@ -97,6 +107,17 @@ public class CustomerService {
         }
 
         return mapToResponse(saved, refreshedToken);
+    }
+
+    private String normalizeAndValidatePhone(String rawPhone) {
+        String normalized = CustomerUpdateRequest.normalizePhone(rawPhone);
+        if (normalized == null || !INDONESIAN_PHONE_PATTERN.matcher(normalized).matches()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    CustomerUpdateRequest.INVALID_PHONE_MESSAGE
+            );
+        }
+        return normalized;
     }
 
     @Transactional
